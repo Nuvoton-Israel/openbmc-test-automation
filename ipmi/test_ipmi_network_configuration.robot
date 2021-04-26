@@ -195,7 +195,7 @@ Suite Setup Execution
     ${lan_config}=  Get LAN Print Dict  ${CHANNEL_NUMBER}
     Set Suite Variable  ${ip_address}  ${lan_config['IP Address']}
     Set Suite Variable  ${subnet_mask}  ${lan_config['Subnet Mask']}
-    Set Suite Variable  ${def_gw}  ${lan_config['Default Gateway IP']}
+    Set Suite Variable  ${def_gw}  ${initial_lan_config['Default Gateway IP']}
 
     Set IPMI Inband Network Configuration  ${ip_address}  ${subnet_mask}
     ...  ${def_gw}  login=${1}
