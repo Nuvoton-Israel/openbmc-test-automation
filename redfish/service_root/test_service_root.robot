@@ -1,13 +1,14 @@
 *** Settings ***
 Documentation    Test Redfish to verify responses for SessionService and Hypermedia.
 
-Resource         ../../lib/resource.robot
 Resource         ../../lib/bmc_redfish_resource.robot
 Resource         ../../lib/openbmc_ffdc.robot
 
 
 Test Teardown    FFDC On Test Case Fail
 Test Setup       Printn
+
+Force Tags       Service_Root
 
 *** Test Cases ***
 
@@ -50,7 +51,7 @@ GET Redfish Resources With Login
     ${HTTP_OK}           /redfish/v1/AccountService
     ${HTTP_OK}           /redfish/v1/Systems/system
     ${HTTP_OK}           /redfish/v1/Chassis/${CHASSIS_ID}
-    ${HTTP_OK}           /redfish/v1/Managers/bmc
+    ${HTTP_OK}           /redfish/v1/Managers/${MANAGER_ID}
     ${HTTP_OK}           /redfish/v1/UpdateService
 
 
@@ -105,7 +106,7 @@ Redfish Login Via SessionService
     [Documentation]  Login to BMC via redfish session service.
     [Tags]   Redfish_Login_Via_SessionService
 
-    Create Session  openbmc  https://${OPENBMC_HOST}
+    Create Session  openbmc  https://${OPENBMC_HOST}:${HTTPS_PORT}
     ${headers}=  Create Dictionary  Content-Type=application/json
     ${data}=  Set Variable  {"UserName":"${OPENBMC_USERNAME}", "Password":"${OPENBMC_PASSWORD}"}
 
@@ -131,7 +132,7 @@ Verify Redfish Unresponsive URL paths
 *** Keywords ***
 
 GET And Verify Redfish Response
-    [Documentation]  GET given resource and verfiy response.
+    [Documentation]  GET given resource and verify response.
     [Arguments]  ${valid_status_codes}  ${resource_path}
 
     # Description of argument(s):

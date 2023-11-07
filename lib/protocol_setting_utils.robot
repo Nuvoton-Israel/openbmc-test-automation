@@ -6,6 +6,11 @@ Resource         ../lib/resource.robot
 Resource         ../lib/utils.robot
 
 
+*** Variables ***
+
+${cmd_prefix}    ipmitool -I lanplus -C 17 -p 623 -U ${IPMI_USERNAME} -P ${IPMI_PASSWORD}
+
+
 *** Keywords ***
 
 Enable SSH Protocol
@@ -45,7 +50,7 @@ Verify SSH Protocol State
 
     # Sample output:
     # {
-    #   "@odata.id": "/redfish/v1/Managers/bmc/NetworkProtocol",
+    #   "@odata.id": "/redfish/v1/Managers/${MANAGER_ID}/NetworkProtocol",
     #   "@odata.type": "#ManagerNetworkProtocol.v1_5_0.ManagerNetworkProtocol",
     #   "Description": "Manager Network Service",
     #   "FQDN": "bmc",
@@ -55,7 +60,7 @@ Verify SSH Protocol State
     #  },
     #  "HTTPS": {
     #    "Certificates": {
-    #      "@odata.id": "/redfish/v1/Managers/bmc/NetworkProtocol/HTTPS/Certificates"
+    #      "@odata.id": "/redfish/v1/Managers/${MANAGER_ID}/NetworkProtocol/HTTPS/Certificates"
     #    },
     #    "Port": xxx,
     #    "ProtocolEnabled": true

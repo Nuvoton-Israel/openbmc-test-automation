@@ -6,18 +6,15 @@ functions and use in test where generic robot keywords don't support.
 """
 
 try:
-    from robot.libraries.BuiltIn import BuiltIn
     from robot.libraries import DateTime
+    from robot.libraries.BuiltIn import BuiltIn
 except ImportError:
     pass
+import re
 import time
-import os
 
 
-def run_until_keyword_fails(retry,
-                            retry_interval,
-                            name,
-                            *args):
+def run_until_keyword_fails(retry, retry_interval, name, *args):
     r"""
     Execute a robot keyword repeatedly until it either fails or the timeout
     value is exceeded.
@@ -192,7 +189,7 @@ def build_error_dict(htx_error_log_output):
     error_list = []
     error_list = htx_error_log_to_list(htx_error_log_output)
 
-    # dictionary which holds the error dictionry entry.
+    # dictionary which holds the error dictionary entry.
     error_dict = {}
 
     temp_error_dict = {}

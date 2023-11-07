@@ -15,6 +15,8 @@ Suite Teardown           Run Keyword And Ignore Error  Delete All Redfish Sessio
 Test Setup               Printn
 Test Teardown            FFDC On Test Case Fail
 
+Force Tags               Lock_Management
+
 *** Variables ***
 
 ${CONFLICT_RQUEST}       Conflict
@@ -35,32 +37,6 @@ Acquire Read Write Lock
     HMCID-01       WriteCase1    False
     HMCID-01       WriteCase2    False
     HMCID-01       WriteCase3    False
-
-
-Verify Lock Is Not Persistent On BMC Reboot
-    [Documentation]  Acquire lock and after reboot the locks are removed as no persistency
-    ...  maintained.
-    [Tags]  Verify_Lock_Is_Not_Persistent_On_BMC_Reboot
-    [Template]  Acquire Lock On Resource
-
-    # client_id    lock_type     reboot_flag
-    HMCID-01       ReadCase1     True
-    HMCID-01       ReadCase2     True
-    HMCID-01       ReadCase3     True
-    HMCID-01       WriteCase1    True
-    HMCID-01       WriteCase2    True
-    HMCID-01       WriteCase3    True
-
-
-Check After Reboot Transaction ID Set To Default
-    [Documentation]  After reboot, the transaction id starts with default i.e. 1,
-    ...  if any lock is acquired.
-    [Tags]  Check_After_Reboot_Transaction_ID_Set_To_Default
-    [Template]  Verify Acquire And Release Lock In Loop
-
-    # client_id    lock_type     reboot_flag
-    HMCID-01       ReadCase1     True
-    HMCID-01       WriteCase1    True
 
 
 Acquire Read Lock On Read Lock
@@ -212,6 +188,21 @@ Fail To Release Lock For Another Session
     HMCID-01,HMCID-02    ReadCase1,ReadCase1
 
 
+Verify Lock Is Not Persistent On BMC Reboot
+    [Documentation]  Acquire lock and after reboot the locks are removed as no persistency
+    ...  maintained.
+    [Tags]  Verify_Lock_Is_Not_Persistent_On_BMC_Reboot
+    [Template]  Acquire Lock On Resource
+
+    # client_id    lock_type     reboot_flag
+    HMCID-01       ReadCase1     True
+    HMCID-01       ReadCase2     True
+    HMCID-01       ReadCase3     True
+    HMCID-01       WriteCase1    True
+    HMCID-01       WriteCase2    True
+    HMCID-01       WriteCase3    True
+
+
 Test Invalid Resource ID Data Type Locking
     [Documentation]  Failed to acquire lock for invalid resource id data type.
     [Tags]  Test_Invalid_Resource_ID_Data_Type_Locking
@@ -262,6 +253,17 @@ Fail To Acquire Lock For Invalid Lock Flag
     HMCID-01       WriteCase9      ${BAD_REQUEST}
     HMCID-01       WriteCase10     ${BAD_REQUEST}
     HMCID-01       WriteCase11     ${BAD_REQUEST}
+
+
+Check After Reboot Transaction ID Set To Default
+    [Documentation]  After reboot, the transaction id starts with default i.e. 1,
+    ...  if any lock is acquired.
+    [Tags]  Check_After_Reboot_Transaction_ID_Set_To_Default
+    [Template]  Verify Acquire And Release Lock In Loop
+
+    # client_id    lock_type     reboot_flag
+    HMCID-01       ReadCase1     True
+    HMCID-01       WriteCase1    True
 
 
 Fail To Acquire Lock For Invalid Segment Flag
@@ -350,10 +352,11 @@ Create Redfish Session With ClientID
     #              (e.g. 12345, "HMCID").
 
     ${session_info}=  Create Dictionary
-    ${session}=  Redfish Login  kwargs= "Oem":{"OpenBMC" : {"ClientID":"${client_id}"}}
+
+    ${session}=  Redfish Login  kwargs="Context": "${client_id}"
 
     Set To Dictionary  ${session_info}  SessionIDs  ${session['Id']}
-    Set To Dictionary  ${session_info}  ClientID  ${session["Oem"]["OpenBMC"]["ClientID"]}
+    Set To Dictionary  ${session_info}  ClientID  ${session["Context"]}
 
     [Return]  ${session_info}
 
@@ -1120,7 +1123,7 @@ Verify Fail To Release Lock With TransactionID As String Type
 
     Append To List  ${trans_id_list}  ${trans_id}
 
-    ${temp_trans_id_list}=  Copy Dictionary  ${trans_id_list}  deepcopy=True
+    ${temp_trans_id_list}=  Copy List  ${trans_id_list}  deepcopy=True
 
     ${value}=  Get From Dictionary  ${trans_id_list}[0]  TransactionID
     ${value}=  Set Variable  \'${value}\'
@@ -1392,7 +1395,7 @@ Verify Lock Records For Multiple Invalid And Valid Session
     Append To List  ${lock_list}  ${trans_id}
     Verify Lock On Resource  ${session_info1}[0]  ${trans_id_list1}
 
-    ${session_info2}=  Copy Dictionary  ${session_info1}  deepcopy=True
+    ${session_info2}=  Copy List  ${session_info1}  deepcopy=True
     set to dictionary  ${session_info2}[0]  SessionIDs  ${invalid_session_ids}[0]
     Append To List  ${session_dict_list}  ${session_info2}[0]
 
@@ -1407,3 +1410,37 @@ Verify Lock Records For Multiple Invalid And Valid Session
     Verify Lock On Resource  ${session_info1}[0]  ${trans_id_emptylist}
 
     Redfish Delete Session  ${session_info1}[0]
+
+
+Delete All Redfish and HMC Sessions
+    [Documentation]  Delete all active redfish sessions.
+
+    ${saved_session_info}=  Get Redfish Session Info
+
+    ${resp_list}=  Redfish_Utils.Get Member List
+    ...  /redfish/v1/SessionService/Sessions
+
+    # Remove the current login session from the list.
+    Remove Values From List  ${resp_list}  ${saved_session_info["location"]}
+
+    FOR  ${session}  IN  @{resp_list}
+        Run Keyword And Ignore Error  Redfish.Delete  ${session}
+    END
+
+
+Restart Bmcweb On Failure
+    [Documentation]  Restart bmcweb only if test failed.
+
+    Return From Keyword If  "${TEST_STATUS}" == "PASS"
+
+    # This procedure is needs to be corrected or removed, when we figure out
+    # what is causing the real failure here.
+
+    Log To Console  Likely ConnectionResetError: Restarting bmcweb
+
+    ${stdout}  ${stderr}  ${rc}=  BMC Execute Command
+    ...  systemctl restart bmcweb  print_out=1
+
+    Should Be Empty  ${stderr}
+
+    Sleep  10s  reason=Wait for service to restart properly.

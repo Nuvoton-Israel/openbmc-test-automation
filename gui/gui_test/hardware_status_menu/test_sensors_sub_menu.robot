@@ -6,8 +6,10 @@ Resource        ../../lib/gui_resource.robot
 Suite Setup     Suite Setup Execution
 Suite Teardown  Close Browser
 
+Force Tags      Sensors_Sub_Menu
 
 *** Variables ***
+
 ${xpath_sensor_heading}      //h1[text()="Sensors"]
 ${xpath_sensors_filter}      //button[contains(text(),'Filter')]
 ${xpath_sensors_search}      //input[contains(@class,"search-input")]
@@ -16,6 +18,7 @@ ${xpath_filter_warning}      //*[@data-test-id='tableFilter-checkbox-Warning']
 ${xpath_filter_critical}     //*[@data-test-id='tableFilter-checkbox-Critical']
 ${xpath_filter_clear_all}    //*[@data-test-id='tableFilter-button-clearAll']
 ${xpath_selected_severity}   //*[@class="d-inline-block mb-0"]
+${xpath_clear_search_input}  //*[@title="Clear search input"]
 
 *** Test Cases ***
 
@@ -47,6 +50,7 @@ Verify Existence Of All Buttons And Input Boxes In Sensor Page
 Verify Search Text Entered
     [Documentation]  Verify search text input allowed from "Sensors" page.
     [Tags]  Verify_Search_Text_Entered
+    [Teardown]  Click Element  ${xpath_clear_search_input}
 
     Wait Until Page Contains Element  ${xpath_sensors_search}
     Input Text  ${xpath_sensors_search}  ambi
@@ -69,6 +73,7 @@ Verify Sensors Filter From Server Health Clickable
 Verify Invalid Text In Filter Sensors Search
     [Documentation]  Input invalid text in sensor search and verify error message.
     [Tags]  Verify_Invalid_Text_In_Filter_Sensors_Search
+    [Teardown]  Click Element  ${xpath_clear_search_input}
 
     Wait Until Page Contains Element  ${xpath_sensors_search}
     Input Text  ${xpath_sensors_search}  abcd123
@@ -79,6 +84,7 @@ Verify Invalid Text In Filter Sensors Search
 Verify Clear All Button In Sensor Page
     [Documentation]  Select all severity and verify clear all button de-selects all severity.
     [Tags]  Verify_Clear_All_Button_In_Sensor_Page
+    [Teardown]  Click Element  ${xpath_sensors_filter}
 
     Wait Until Page Contains Element  ${xpath_sensors_filter}  timeout=15s
     Click Element  ${xpath_sensors_filter}
@@ -99,6 +105,7 @@ Verify Clear All Button In Sensor Page
 Verify Filter By Severity Button OK
     [Documentation]  Select severity button OK from filter and verify.
     [Tags]  Verify_Filter_By_Severity_Button_OK
+    [Teardown]  Clean Up Filter Values
 
     Wait Until Page Contains Element  ${xpath_sensors_filter}  timeout=15s
     Click Element  ${xpath_sensors_filter}
@@ -123,5 +130,12 @@ Suite Setup Execution
     Click Element  ${xpath_hardware_status_menu}
     Click Element  ${xpath_sensor_sub_menu}
     Wait Until Keyword Succeeds  30 sec  5 sec  Location Should Contain  sensors
-    # Added delay for sensor page to load completely.
-    Sleep  100s
+
+    # Added delay for sensor page to load completely by waiting for disapperance of progress bar.
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=15min
+
+
+Clean Up Filter Values
+    [Documentation]  Do clean up filter values after test execution
+    Click Element  ${xpath_sensors_filter}
+    Click Element  ${xpath_filter_clear_all}

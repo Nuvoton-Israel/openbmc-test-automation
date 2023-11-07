@@ -15,6 +15,8 @@ Suite Teardown      Suite Teardown Execution
 Test Setup          Test Setup Execution
 Test Teardown       FFDC On Test Case Fail
 
+Force Tags          Event_Association
+
 ***Variables***
 #${target_device_path}  /sys/devices/device
 ${target_device_path}  /sys/devices/platform/ahb/ahb:apb/f0082000.i2c/i2c-2/2-0058

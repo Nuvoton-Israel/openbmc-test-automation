@@ -10,8 +10,11 @@ Suite Setup      Run Keywords  Launch Browser And Login GUI  AND  Redfish.Login
 Suite Teardown   Close Browser
 Test Setup       Test Setup Execution
 
+Force Tags       Policies_Sub_Menu
 
 *** Variables ***
+
+
 ${xpath_policies_heading}                     //h1[text()="Policies"]
 ${xpath_bmc_ssh_toggle}                       //*[@data-test-id='policies-toggle-bmcShell']
 ...  /following-sibling::label
@@ -23,6 +26,7 @@ ${xpath_rtad_toggle}                          //*[@data-test-id='policies-toggle
 ${xpath_usb_firmware_update_policy_toggle}    //*[@data-test-id='policies-toggle-usbFirmwareUpdatePolicy']
 ${xpath_secure_version_lockin_toggle}         //*[@data-test-id='policies-toggle-svle']
 ${xpath_host_usb_enablement_toggle}           //*[@data-test-id='policies-toggle-hostUsb']
+
 
 *** Test Cases ***
 
@@ -94,7 +98,8 @@ Disable IPMI Via GUI And Verify
     Set Policy Via GUI  IPMI  Disabled
 
     ${status}=  Run Keyword And Return Status
-    ...  Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}  Run IPMI Standard Command  sel info
+    ...  Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}
+    ...  Run IPMI Standard Command  sel info
 
     Should Be Equal As Strings  ${status}  False
     ...  msg=IPMI command is working after disabling IPMI.
@@ -106,7 +111,8 @@ Enable IPMI Via GUI And Verify
     [Tags]  Enable_IPMI_Via_GUI_And_Verify
 
     Set Policy Via GUI  IPMI  Enabled
-    Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}  Run IPMI Standard Command  sel info
+    Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}
+    ...  Run IPMI Standard Command  sel info
 
 
 Enable SSH Via GUI And Verify Persistency On BMC Reboot
@@ -163,10 +169,41 @@ Disable IPMI Via GUI And Verify Persistency On BMC Reboot
     Reboot BMC via GUI
 
     ${status}=  Run Keyword And Return Status
-    ...  Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}  Run IPMI Standard Command  sel info
+    ...  Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}
+    ...  Run IPMI Standard Command  sel info
 
     Should Be Equal As Strings  ${status}  False
     ...  msg=IPMI command is working after disabling IPMI.
+
+
+Configure SSH And IPMI Settings Via GUI And Verify
+    [Documentation]  Login to GUI Policies page,set SSH and IPMI toggle and
+    ...  verify SSH & IPMI after the settings.
+    [Tags]  Configure_SSH_And_IPMI_Settings_Via_GUI_And_Verify
+    [Setup]  Fetch IPMI And SSH Settings
+    [Template]  Set SSH And IPMI State Via GUI
+    [Teardown]  Set SSH And IPMI State Via GUI  ${initial_ssh_setting}  ${initial_ipmi_setting}
+
+    # ssh_state     ipmi_state
+    Enabled         Enabled
+    Disabled        Disabled
+    Enabled         Disabled
+    Disabled        Enabled
+
+
+Configure SSH And IPMI Settings Via GUI And Verify Its Persistency
+    [Documentation]  Login to GUI Policies page,set SSH and IPMI toggle and
+    ...  verify SSH & IPMI settings after BMC reboot.
+    [Tags]  Configure_SSH_And_IPMI_Settings_Via_GUI_And_Verify_Its_Persistency
+    [Setup]  Fetch IPMI And SSH Settings
+    [Template]  Set SSH And IPMI State Via GUI
+    [Teardown]  Set SSH And IPMI State Via GUI  ${initial_ssh_setting}  ${initial_ipmi_setting}
+
+    # ssh_state     ipmi_state   persistency_check
+    Enabled         Enabled      True
+    Disabled        Disabled     True
+    Enabled         Disabled     True
+    Disabled        Enabled      True
 
 
 *** Keywords ***
@@ -174,10 +211,10 @@ Disable IPMI Via GUI And Verify Persistency On BMC Reboot
 Test Setup Execution
     [Documentation]  Do test case setup tasks.
 
-    Click Element  ${xpath_secuity_and_accesss_menu}
+    Wait Until Keyword Succeeds  30 sec  15 sec  Click Element  ${xpath_secuity_and_accesss_menu}
     Click Element  ${xpath_policies_sub_menu}
     Wait Until Keyword Succeeds  30 sec  15 sec  Location Should Contain  policies
-
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=1min
 
 Set Policy Via GUI
 
@@ -210,3 +247,71 @@ Set Policy Via GUI
     # Wait for GUI to reflect policy status.
     Wait Until Keyword Succeeds  1 min  30 sec
     ...  Refresh GUI And Verify Element Value  ${policy_toggle_button}  ${state}
+
+
+Verify Policy State
+    [Documentation]  Verify if the current SSH and IPMI setting matches with
+    ...  given values.
+
+    # Verify SSH state value.
+    ${status}=  Run Keyword And Return Status
+    ...  Open Connection And Login
+
+    Run Keyword If  '${status}' == 'True'
+    ...  Element Text Should Be  ${xpath_bmc_ssh_toggle}  Enabled
+    ...  ELSE IF  '${status}' == 'False'
+    ...  Element Text Should Be  ${xpath_bmc_ssh_toggle}  Disabled
+
+    # Verify IPMI state value.
+    ${status}=  Run Keyword And Return Status
+    ...  Wait Until Keyword Succeeds  ${NETWORK_TIMEOUT}  ${NETWORK_RETRY_TIME}
+    ...  Run IPMI Standard Command  sel info
+
+    Run Keyword If  '${status}' == 'True'
+    ...  Element Text Should Be  ${xpath_network_ipmi_toggle}  Enabled
+    ...  ELSE IF  '${status}' == 'False'
+    ...  Element Text Should Be  ${xpath_network_ipmi_toggle}  Disabled
+
+
+Set SSH And IPMI State Via GUI
+    [Documentation]  Set SSH and IPMI states via GUI.
+    [Arguments]  ${ssh_state}  ${ipmi_state}  ${persistency_check}=${False}
+
+    # Description of argument(s):
+    # ssh_state     State of SSH to be set (e.g. Enabled, Disabled).
+    # ipmi_state    State of IPMI to be set (e.g. Enabled, Disabled).
+
+    ${current_ssh_state}=  Get Text  ${xpath_bmc_ssh_toggle}
+
+    Run Keyword If  '${ssh_state}' == '${current_ssh_state}'
+    # When SSH state is already set to given value, click SSH toggle
+    # button twice to reset SSH value back to its original value.
+    ...  Run Keywords  Click Element  ${xpath_bmc_ssh_toggle}
+    ...  AND  Click Element  ${xpath_bmc_ssh_toggle}
+    ...  ELSE IF  '${ssh_state}' != '${current_ssh_state}'
+    ...  Click Element  ${xpath_bmc_ssh_toggle}
+
+    ${current_ipmi_state}=  Get Text  ${xpath_network_ipmi_toggle}
+
+    Run Keyword If  '${ipmi_state}' == '${current_ipmi_state}'
+    # When IPMI state is already set to given value, click IPMI toggle
+    # button twice to reset IPMI value back to its original value.
+    ...  Run Keywords  Click Element  ${xpath_network_ipmi_toggle}
+    ...  AND  Click Element  ${xpath_network_ipmi_toggle}
+    ...  ELSE IF  '${ipmi_state}' != '${current_ipmi_state}'
+    ...  Click Element  ${xpath_network_ipmi_toggle}
+
+    Run Keyword If  ${persistency_check} == ${True}
+    ...  Run Keywords  Reboot BMC via GUI  AND  Test Setup Execution
+
+    Wait Until Keyword Succeeds  30 sec  15 sec  Verify Policy State
+
+
+Fetch IPMI And SSH Settings
+    [Documentation]  Note down the initial states of SSH and IPMI.
+
+    Test Setup Execution
+    ${initial_ssh_setting}=  Get Text  ${xpath_bmc_ssh_toggle}
+    Set Suite Variable  ${initial_ssh_setting}
+    ${initial_ipmi_setting}=  Get Text  ${xpath_network_ipmi_toggle}
+    Set Suite Variable  ${initial_ipmi_setting}

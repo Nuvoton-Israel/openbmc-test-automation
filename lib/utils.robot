@@ -8,7 +8,6 @@ Resource                ../lib/connection_client.robot
 Resource                ../lib/boot_utils.robot
 Resource                ../lib/common_utils.robot
 Resource                ../lib/bmc_redfish_utils.robot
-Resource                ../lib/ipmi_client.robot
 Library                 String
 Library                 DateTime
 Library                 Process
@@ -38,6 +37,7 @@ ${HOST_SETTING}    ${SETTINGS_URI}host0
 ${boot_prog_method}               ${EMPTY}
 ${power_policy_setup}             ${0}
 ${bmc_power_policy_method}        ${EMPTY}
+@{BOOT_PROGRESS_STATES}           SystemHardwareInitializationComplete  OSBootStarted  OSRunning
 
 
 *** Keywords ***
@@ -904,8 +904,20 @@ Redfish Get BMC State
     #    "State": "Enabled"
     # },
 
-    ${status}=  Redfish.Get Attribute  /redfish/v1/Managers/bmc  Status
+    ${status}=  Redfish.Get Attribute  /redfish/v1/Managers/${MANAGER_ID}  Status
     [Return]  ${status["State"]}
+
+
+Redfish Verify BMC State
+    [Documentation]  Verify BMC state is enabled.
+    [Arguments]  ${match_state}=Enabled
+
+    # Description of argument(s):
+    # match_state    Expected match state (e.g. Enabled, Starting, Error)
+
+    ${Status}=  Redfish.Get Attribute  /redfish/v1/Managers/bmc  Status
+
+    Should Be Equal As Strings  ${match_state}  ${Status['State']}
 
 
 Redfish Get Host State
@@ -966,6 +978,16 @@ Redfish Get States
     [Return]  ${states}
 
 
+Is BMC Not Quiesced
+    [Documentation]  Verify BMC state is not quiesced.
+
+    ${bmc_state}=   Redfish Get States
+
+    Log To Console  BMC State : ${bmc_state}
+
+    Should Not Be Equal As Strings  Quiesced  ${bmc_state['bmc']}
+
+
 Is BMC Standby
     [Documentation]  Check if BMC is ready and host at standby.
 
@@ -980,7 +1002,7 @@ Is BMC Standby
 
     Wait Until Keyword Succeeds  3 min  10 sec  Redfish Get States
 
-    Wait Until Keyword Succeeds  2 min  10 sec  Match State  ${standby_states}
+    Wait Until Keyword Succeeds  5 min  10 sec  Match State  ${standby_states}
 
 
 Match State
@@ -992,6 +1014,17 @@ Match State
 
     ${current_state}=  Redfish Get States
     Dictionaries Should Be Equal  ${match_state}  ${current_state}
+
+
+Wait For Host Boot Progress To Reach Required State
+    [Documentation]  Wait till host boot progress reaches required state.
+    [Arguments]      ${expected_boot_state}=OSRunning
+
+    # Description of argument(s):
+    # expected_boot_state    Expected boot state. E.g. OSRunning, SystemInitComplete etc.
+
+    Wait Until Keyword Succeeds  ${power_on_timeout}  20 sec
+    ...  Is Boot Progress At Required State  ${expected_boot_state}
 
 
 Redfish Initiate Auto Reboot
@@ -1022,6 +1055,43 @@ Is Boot Progress Changed
     ${boot_progress}  ${host_state}=  Redfish Get Boot Progress
 
     Should Not Be Equal  ${boot_progress}   ${boot_state}
+
+
+Is Boot Progress At Required State
+    [Documentation]  Get BootProgress state and expect boot state to match.
+    [Arguments]  ${boot_state}=None
+
+    # Description of argument(s):
+    # boot_state   Value of the BootProgress state to match.
+
+    ${boot_progress}  ${host_state}=  Redfish Get Boot Progress
+
+    Should Be Equal  ${boot_progress}   ${boot_state}
+
+
+Is Boot Progress At Any State
+    [Documentation]  Get BootProgress state and expect boot state to match
+    ...              with any of the states mentioned in the list.
+    [Arguments]  ${boot_states}=@{BOOT_PROGRESS_STATES}
+
+    # Description of argument(s):
+    # boot_states   List of the BootProgress states to match.
+
+    ${boot_progress}  ${host_state}=  Redfish Get Boot Progress
+    Should Contain Any  ${boot_progress}  @{boot_states}
+
+
+Is Host At State
+    [Documentation]  Get Host state and check if it matches
+    ...   user input expected state.
+    [Arguments]  ${expected_host_state}
+
+    # Description of argument(s):
+    # expected_host_state  Expected Host State to check.(e.g. Quiesced).
+
+    ${boot_progress}  ${host_state}=  Redfish Get Boot Progress
+
+    Should Be Equal  ${host_state}  ${expected_host_state}
 
 
 Set Watchdog Interval Using Busctl
@@ -1068,8 +1138,14 @@ Set BIOS Attribute
 
 Is BMC Operational
     [Documentation]  Check if BMC is enabled.
+    [Teardown]  Redfish.Logout
 
-    ${bmc_status} =  Redfish Get BMC State
+    Wait Until Keyword Succeeds  5 min  5 sec  Ping Host  ${OPENBMC_HOST}
+    # In some of bmc stack, network services will gets loaded before redfish/ipmi services gets loaded.
+    # Hence, 3mins sleep time is added to allow other service gets loaded.
+    Sleep  180s
+    Redfish.login
+    ${bmc_status}=  Redfish Get BMC State
     Should Be Equal  ${bmc_status}  Enabled
 
 

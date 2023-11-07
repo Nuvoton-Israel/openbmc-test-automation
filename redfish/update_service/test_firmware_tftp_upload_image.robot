@@ -26,7 +26,7 @@ Suite Teardown   Suite Teardown Execution
 Test Setup       Run Keywords  Redfish Power Off  stack_mode=skip  quiet=1  AND  Redfish.Login
 Test Teardown    FFDC On Test Case Fail
 
-Force Tags       tftp_update
+Force Tags       Firmware_Tftp_Upload_Image
 
 *** Test Cases ***
 
@@ -101,12 +101,9 @@ TFTP Download Install
     ${install_version}=  Get Image Version From SFTP Server  ${SFTP_SERVER}  ${SFTP_USER}  ${SFTP_PATH}/${image_file_name}
 
     # Download image from TFTP server to BMC.
-    # use rest_client API to avoid cannot set timeout issue
-    Redfish Login
-    ${resp}=  Redfish Post Request  /redfish/v1/UpdateService/Actions/UpdateService.SimpleUpdate
-    ...  timeout=${60}
-    ...  data={"TransferProtocol" : "TFTP", "ImageURI" : "${TFTP_SERVER}/${image_file_name}"}
-    Valid Value  resp.status_code  [${HTTP_OK}, ${HTTP_ACCEPTED}]
+    Redfish.Post  /redfish/v1/UpdateService/Actions/UpdateService.SimpleUpdate
+    ...  body={"TransferProtocol" : "TFTP", "ImageURI" : "${TFTP_SERVER}/${image_file_name}"}
+    ...  valid_status_codes=[${HTTP_OK}, ${HTTP_ACCEPTED}]
 
     Sleep  120s
 
@@ -135,11 +132,9 @@ ImageURI Download Install
     ${install_version}=  Get Image Version From SFTP Server  ${SFTP_SERVER}  ${SFTP_USER}  ${SFTP_PATH}/${image_file_name}
 
     # Download image from TFTP server via ImageURI to BMC.
-    Redfish Login
-    ${resp}=  Redfish Post Request  /redfish/v1/UpdateService/Actions/UpdateService.SimpleUpdate
-    ...  timeout=${60}
-    ...  data={"ImageURI": "tftp://${TFTP_SERVER}/${image_file_name}"}
-    Valid Value  resp.status_code  [${HTTP_OK}, ${HTTP_ACCEPTED}]
+    Redfish.Post  /redfish/v1/UpdateService/Actions/UpdateService.SimpleUpdate
+    ...  body={"ImageURI": "tftp://${TFTP_SERVER}/${image_file_name}"}
+    ...  valid_status_codes=[${HTTP_OK}, ${HTTP_ACCEPTED}]
 
     Sleep  120s
 

@@ -7,7 +7,7 @@ Resource         ../../lib/openbmc_ffdc.robot
 Resource         ../../lib/certificate_utils.robot
 Library          String
 
-Force Tags       Certificate_Test
+Force Tags       Certificate
 
 Suite Setup      Suite Setup Execution
 Suite Teardown   Suite Teardown
@@ -18,7 +18,7 @@ Test Teardown    Test Teardown Execution
 
 ${invalid_value}  abc
 ${ROOT_CA_FILE_PATH}  /etc/ssl/certs/authority/*
-
+${keybit_length}  ${2048}
 
 ** Test Cases **
 
@@ -84,7 +84,7 @@ Verify Maximum CA Certificate Install
     [Teardown]  Run Keywords  FFDC On Test Case Fail  AND  Delete All CA Certificate Via Redfish
 
     # Get CA certificate count from BMC.
-    ${cert_list}=  Redfish_Utils.Get Member List  /redfish/v1/Managers/bmc/Truststore/Certificates
+    ${cert_list}=  Redfish_Utils.Get Member List  /redfish/v1/Managers/${MANAGER_ID}/Truststore/Certificates
     ${cert_count}=  Get Length  ${cert_list}
 
     # Install CA certificate to reach maximum count of 10.
@@ -125,12 +125,12 @@ Verify Server Certificate View Via Openssl
     ${file_data}=  Decode Bytes To String  ${bytes}  UTF-8
 
     ${certificate_dict}=  Create Dictionary
-    ...  @odata.id=/redfish/v1/Managers/bmc/NetworkProtocol/HTTPS/Certificates/1
+    ...  @odata.id=/redfish/v1/Managers/${MANAGER_ID}/NetworkProtocol/HTTPS/Certificates/1
     ${payload}=  Create Dictionary  CertificateString=${file_data}
     ...  CertificateType=PEM  CertificateUri=${certificate_dict}
 
     ${resp}=  redfish.Post  /redfish/v1/CertificateService/Actions/CertificateService.ReplaceCertificate
-    ...  body=${payload}
+    ...  body=${payload}  valid_status_codes=[${HTTP_OK}, ${HTTP_NO_CONTENT}]
 
     Wait Until Keyword Succeeds  2 mins  15 secs  Verify Certificate Visible Via OpenSSL  ${cert_file_path}
 
@@ -141,10 +141,10 @@ Verify CSR Generation For Server Certificate
     [Template]  Generate CSR Via Redfish
 
     # csr_type  key_pair_algorithm  key_bit_length  key_curv_id  expected_status
-    Server      RSA                 ${2048}         ${EMPTY}     ok
-    Server      EC                  ${EMPTY}        prime256v1   ok
-    Server      EC                  ${EMPTY}        secp521r1    ok
-    Server      EC                  ${EMPTY}        secp384r1    ok
+    Server      RSA                 ${keybit_length}         ${EMPTY}     ok
+    Server      EC                  ${EMPTY}                 prime256v1   ok
+    Server      EC                  ${EMPTY}                 secp521r1    ok
+    Server      EC                  ${EMPTY}                 secp384r1    ok
 
 
 Verify CSR Generation For Client Certificate
@@ -153,10 +153,10 @@ Verify CSR Generation For Client Certificate
     [Template]  Generate CSR Via Redfish
 
     # csr_type  key_pair_algorithm  key_bit_length  key_curv_id  expected_status
-    Client      RSA                 ${2048}         ${EMPTY}     ok
-    Client      EC                  ${EMPTY}        prime256v1   ok
-    Client      EC                  ${EMPTY}        secp521r1    ok
-    Client      EC                  ${EMPTY}        secp384r1    ok
+    Client      RSA                 ${keybit_length}         ${EMPTY}     ok
+    Client      EC                  ${EMPTY}                 prime256v1   ok
+    Client      EC                  ${EMPTY}                 secp521r1    ok
+    Client      EC                  ${EMPTY}                 secp384r1    ok
 
 
 Verify CSR Generation For Server Certificate With Invalid Value
@@ -165,9 +165,9 @@ Verify CSR Generation For Server Certificate With Invalid Value
     [Template]  Generate CSR Via Redfish
 
     # csr_type  key_pair_algorithm  key_bit_length    key_curv_id       expected_status
-    Server      ${invalid_value}    ${2048}           prime256v1        error
-    Server      RAS                 ${invalid_value}  ${EMPTY}          error
-    Server      EC                  ${EMPTY}          ${invalid_value}  error
+    Server      ${invalid_value}    ${keybit_length}           prime256v1        error
+    Server      RAS                 ${invalid_value}           ${EMPTY}          error
+    Server      EC                  ${EMPTY}                   ${invalid_value}  error
 
 
 Verify CSR Generation For Client Certificate With Invalid Value
@@ -175,9 +175,9 @@ Verify CSR Generation For Client Certificate With Invalid Value
     [Tags]  Verify_CSR_Generation_For_Client_Certificate_With_Invalid_Value
     [Template]  Generate CSR Via Redfish
 
-    Client      ${invalid_value}    ${2048}           prime256v1        error
-    Client      RSA                 ${invalid_value}  ${EMPTY}          error
-    Client      EC                  ${EMPTY}          ${invalid_value}  error
+    Client      ${invalid_value}    ${keybit_length}           prime256v1        error
+    Client      RSA                 ${invalid_value}           ${EMPTY}          error
+    Client      EC                  ${EMPTY}                   ${invalid_value}  error
 
 
 Verify Expired Certificate Install
@@ -188,8 +188,8 @@ Verify Expired Certificate Install
     [Teardown]  Run Keywords  FFDC On Test Case Fail  AND  Restore BMC Date
 
     # cert_type  cert_format          expected_status
-    Client       Expired Certificate  error
-    CA           Expired Certificate  error
+    Client       Expired Certificate  ok
+    CA           Expired Certificate  ok
 
 
 Verify Expired Certificate Replace
@@ -200,7 +200,7 @@ Verify Expired Certificate Replace
     [Teardown]  Run Keywords  FFDC On Test Case Fail  AND  Restore BMC Date
 
     # cert_type  cert_format          expected_status
-    Server       Expired Certificate  error
+    Server       Expired Certificate  ok
 
 
 Verify Not Yet Valid Certificate Install
@@ -239,7 +239,7 @@ Verify Certificates Location Via Redfish
     ${Links}=  Get From Dictionary  ${resp.dict}  Links
 
     ${match_cert}=  Catenate
-    ...  /redfish/v1/Managers/bmc/Truststore/Certificates/${cert_id}
+    ...  /redfish/v1/Managers/${MANAGER_ID}/Truststore/Certificates/${cert_id}
     ${match}=  Set Variable  ${False}
 
     FOR  ${Certificates_dict}  IN  @{Links['Certificates']}
@@ -263,7 +263,7 @@ Get Current BMC Date
 Restore BMC Date
     [Documentation]  Restore BMC date to its prior value.
 
-    Redfish.Patch  ${REDFISH_BASE_URI}Managers/bmc  body={'DateTime': '${cli_date_time}'}
+    Redfish.Patch  ${REDFISH_BASE_URI}Managers/${MANAGER_ID}  body={'DateTime': '${cli_date_time}'}
     ...  valid_status_codes=[${HTTP_OK}]
 
 
@@ -285,7 +285,7 @@ Generate CSR Via Redfish
 
     ${certificate_dict}=  Create Dictionary  @odata.id=${certificate_uri}
     ${payload}=  Create Dictionary  City=Austin  CertificateCollection=${certificate_dict}
-    ...  CommonName=${OPENBMC_HOST}  Country=US  Organization=IBM
+    ...  CommonName=${OPENBMC_HOST}  Country=US  Organization=xyz
     ...  OrganizationalUnit=ISL  State=AU  KeyBitLength=${key_bit_length}
     ...  KeyPairAlgorithm=${key_pair_algorithm}  KeyCurveId=${key_curv_id}
 

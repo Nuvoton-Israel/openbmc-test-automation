@@ -13,7 +13,10 @@ Test Teardown                Test Teardown Execution
 Suite Setup                  Suite Setup Execution
 Suite Teardown               Suite Teardown Execution
 
+Force Tags                   Managers_BMC_Time
+
 *** Variables ***
+
 ${max_time_diff_in_seconds}  6
 # The "offset" consists of the value "26" specified for hours.  Redfish will
 # convert that to the next day + 2 hours.
@@ -23,6 +26,7 @@ ${invalid_datetime}          "2019-04-251T12:24:46+00:00"
 ${ntp_server_1}              9.9.9.9
 ${ntp_server_2}              2.2.3.3
 &{original_ntp}              &{EMPTY}
+${year_without_ntp}          1970
 
 *** Test Cases ***
 
@@ -157,7 +161,7 @@ Verify Enable NTP
     # The following patch command should set the ["NTP"]["ProtocolEnabled"] property to "True".
     Redfish.Patch  ${REDFISH_NW_PROTOCOL_URI}  body={'NTP':{'ProtocolEnabled': ${True}}}
     ...  valid_status_codes=[${HTTP_OK}, ${HTTP_NO_CONTENT}]
-    Wait Until Keyword Succeeds  30 sec  5 sec
+    Wait Until Keyword Succeeds  1 min  5 sec
     ...  Verify System Time Sync Status  ${True}
     ${ntp}=  Redfish.Get Attribute  ${REDFISH_NW_PROTOCOL_URI}  NTP
     Rprint Vars  ntp
@@ -203,7 +207,7 @@ Test Teardown Execution
 Redfish Get DateTime
     [Documentation]  Returns BMC Datetime value from Redfish.
 
-    ${date_time}=  Redfish.Get Attribute  ${REDFISH_BASE_URI}Managers/bmc  DateTime
+    ${date_time}=  Redfish.Get Attribute  ${REDFISH_BASE_URI}Managers/${MANAGER_ID}  DateTime
     [Return]  ${date_time}
 
 
@@ -227,7 +231,7 @@ Redfish Set DateTime
     ...  ELSE
     ...  Set Variable  ${date_time}
     Wait Until Keyword Succeeds  1min  5sec
-    ...  Redfish.Patch  ${REDFISH_BASE_URI}Managers/bmc  body={'DateTime': '${date_time}'}  &{kwargs}
+    ...  Redfish.Patch  ${REDFISH_BASE_URI}Managers/${MANAGER_ID}  body={'DateTime': '${date_time}'}  &{kwargs}
 
 
 Set Time To Manual Mode
@@ -254,6 +258,10 @@ Suite Setup Execution
     Printn
     Redfish.Login
     Get NTP Initial Status
+    ${old_date_time}=  CLI Get BMC DateTime
+    ${year_status}=  Run Keyword And Return Status  Should Not Contain  ${old_date_time}  ${year_without_ntp}
+    Run Keyword If  ${year_status} == False
+    ...  Enable NTP And Add NTP Address
     Set Time To Manual Mode
 
 
@@ -310,7 +318,7 @@ Set BMC Date And Verify
     Should Be True  '${time_diff}'<='3'
 
 Verify NTP Servers Are Populated
-    [Documentation]  Redfish GET request /redfish/v1/Managers/bmc/NetworkProtocol response
+    [Documentation]  Redfish GET request /redfish/v1/Managers/${MANAGER_ID}/NetworkProtocol response
     ...              and verify if NTP servers are populated.
 
     ${network_protocol}=  Redfish.Get Properties  ${REDFISH_NW_PROTOCOL_URI}
@@ -336,3 +344,19 @@ Verify System Time Sync Status
     ...  Should Contain  ${sync_status}  active (running)
     Run Keyword If  ${expected_sync_status}==${False}
     ...  Should Contain  ${sync_status}  inactive (dead)
+
+Enable NTP And Add NTP Address
+    [Documentation]  Enable NTP Protocol and Add NTP Address.
+
+    Set NTP state  ${TRUE}
+
+    Redfish.Patch  ${REDFISH_NW_PROTOCOL_URI}  body={'NTP':{'NTPServers': ${NTP_SERVER_ADDRESSES}}}
+    ...  valid_status_codes=[${HTTP_OK}, ${HTTP_NO_CONTENT}]
+
+    Wait Until Keyword Succeeds  1 min  10 sec  Check Date And Time Was Changed
+
+Check Date And Time Was Changed
+    [Documentation]  Verify date was current date and time.
+
+    ${new_date_time}=  CLI Get BMC DateTime
+    Should Not Contain  ${new_date_time}  ${year_without_ntp}

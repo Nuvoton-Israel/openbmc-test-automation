@@ -2,7 +2,7 @@
 Documentation            Update firmware on a target Host via Redifsh.
 
 # Test Parameters:
-# IMAGE_FILE_PATH        The path to the Host image file.
+# image_file_path        The path to the Host image file.
 #
 # Firmware update states:
 #     Enabled            Image is installed and either functional or active.
@@ -27,7 +27,7 @@ Suite Teardown           Redfish.Logout
 Test Setup               Printn
 Test Teardown            FFDC On Test Case Fail
 
-Force Tags               Host_Code_Update
+Force Tags               Redfish_Host_Code_Update
 
 *** Test Cases ***
 
@@ -77,6 +77,17 @@ Redfish Update Firmware
     # policy     ApplyTime allowed values (e.g. "OnReset", "Immediate").
 
     Redfish.Login
+    ${post_code_update_actions}=  Get Post Boot Action
+    Set ApplyTime  policy=${apply_Time}
+
+    # URI : /redfish/v1/UpdateService
+    # "HttpPushUri": "/redfish/v1/UpdateService/update",
+
+    Redfish Upload Image And Check Progress State
+    Run Key  ${post_code_update_actions['Host image']['${apply_time}']}
+    Redfish.Login
+    Redfish Verify Host Version  ${image_file_path}
+    Verify Get ApplyTime  ${apply_time}
 
     Set ApplyTime  policy=${apply_time}
 
@@ -89,6 +100,14 @@ Redfish Update Firmware
     ${image_info}=  Get Software Inventory State By Version  ${image_version}
     ${image_id}=  Get Image Id By Image Info  ${image_info}
 
+    Set ApplyTime  policy="Immediate"
+
+     # URI : /redfish/v1/UpdateService
+     # "HttpPushUri": "/redfish/v1/UpdateService/update",
+
+    ${redfish_update_uri}=  Get Redfish Update Service URI
+    Redfish Upload Image  ${redfish_update_uri}  ${image_file_path}
+    ${image_id}=  Get Latest Image ID
     Wait Until Keyword Succeeds  1 min  10 sec
     ...  Check Image Update Progress State  match_state='Updating'  image_id=${image_id}
 

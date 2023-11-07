@@ -9,6 +9,7 @@ Suite Setup     Suite Setup Execution
 Suite Teardown  Close Browser
 Test Setup      Test Setup Execution
 
+Force Tags      Certificates_Sub_Menu
 
 *** Variables ***
 
@@ -45,6 +46,8 @@ Verify Existence Of All Sections In Certificate Page
     [Tags]  Verify_Existence_Of_All_Sections_In_Certificate_Page
 
     Page should contain  Certificate
+    Page should contain  Issued by
+    Page should contain  Issued to
     Page should contain  Valid from
     Page should contain  Valid until
 
@@ -85,7 +88,7 @@ Verify Installed CA Certificate
 
     # Install CA certificate via Redfish.
     ${file_data}=  Generate Certificate File Data  CA
-    Install Certificate File On BMC  ${REDFISH_CA_CERTIFICATE_URI}  ok  data=${file_data}
+    Install And Verify Certificate Via Redfish  CA  Valid Certificate  ok
 
     # Refresh GUI and verify CA certificate availability in GUI.
     Refresh GUI
@@ -97,7 +100,9 @@ Verify Installed HTTPS Certificate
     [Tags]  Verify_Installed_HTTPS_Certificate
 
     # Replace HTTPS certificate.
+    Redfish.Login
     Replace Certificate Via Redfish  Server   Valid Certificate Valid Privatekey  ok
+    Redfish.Logout
 
     # Verify certificate is available in GUI.
     Wait Until Page Contains  HTTPS Certificate  timeout=10
@@ -107,11 +112,13 @@ Verify Installed LDAP Certificate
     [Documentation]  Install LDAP certificate via Redfish and verify it in GUI.
     [Tags]  Verify_Installed_LDAP_Certificate
 
+    Redfish.Login
     Delete Certificate Via BMC CLI  Client
 
     # Install LDAP certificate.
     ${file_data}=  Generate Certificate File Data  Client
-    Install Certificate File On BMC  ${REDFISH_LDAP_CERTIFICATE_URI}  ok  data=${file_data}
+    Install And Verify Certificate Via Redfish  Client  Valid Certificate Valid Privatekey  ok
+    Redfish.Logout
 
     # Refresh GUI and verify certificate is available in GUI.
     Refresh GUI
@@ -144,6 +151,7 @@ Test Setup Execution
     Click Element  ${xpath_secuity_and_accesss_menu}
     Click Element  ${xpath_certificates_sub_menu}
     Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  certificates
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30
 
 
 Suite Setup Execution

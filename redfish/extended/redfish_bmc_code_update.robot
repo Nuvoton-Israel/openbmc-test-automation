@@ -29,7 +29,7 @@ Test Teardown            FFDC On Test Case Fail
 # Force the test to timedout to prevent test hanging.
 Test Timeout             30 minutes
 
-Force Tags               BMC_Code_Update
+Force Tags               Bmc_Code_Update
 
 *** Variables ***
 
@@ -38,6 +38,9 @@ ${LOOP_COUNT}            ${2}
 ${DELETE_ERRLOGS}        ${1}
 
 ${ACTIVATION_WAIT_TIMEOUT}     8 min
+
+# New code update path.
+${REDFISH_UPDATE_URI}    /redfish/v1/UpdateService/update
 
 *** Test Cases ***
 
@@ -122,6 +125,18 @@ Suite Setup Execution
     ...   Run Keyword And Ignore Error  Redfish Purge Event Log
     # Checking for file existence.
     Valid File Path  IMAGE_FILE_PATH
+
+    # Check and set the update path.
+    # Old - /redfish/v1/UpdateService/
+    # New - /redfish/v1/UpdateService/update
+    ${resp}=  Redfish.Get  /redfish/v1/UpdateService/update
+    ...  valid_status_codes=[${HTTP_OK},${HTTP_NOT_FOUND},${HTTP_METHOD_NOT_ALLOWED}]
+
+    # If the method is not found, set update URI to old method.
+    Run Keyword If  ${resp.status} == ${HTTP_NOT_FOUND}
+    ...  Set Suite Variable  ${REDFISH_UPDATE_URI}  /redfish/v1/UpdateService
+
+    Log To Console  Update URI: ${REDFISH_UPDATE_URI}
 
     Redfish Power Off  stack_mode=skip
 
@@ -260,7 +275,7 @@ Redfish Update Firmware
     Log To Console   Current images on the BMC before upload: ${before_inv_list}
 
     Print Timen  Start uploading image to BMC.
-    Redfish Upload Image  /redfish/v1/UpdateService  ${IMAGE_FILE_PATH}
+    Redfish Upload Image  ${REDFISH_UPDATE_URI}  ${IMAGE_FILE_PATH}
     Print Timen  Completed image upload to BMC.
 
     # Python module:  get_member_list(resource_path)

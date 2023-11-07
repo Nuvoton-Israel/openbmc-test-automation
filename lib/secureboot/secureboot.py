@@ -4,24 +4,20 @@ r"""
 This module provides some functions for Secure Boot verification.
 """
 
-import bmc_ssh_utils as bsu
-import var_funcs as vf
-from robot.libraries.BuiltIn import BuiltIn
+import bmc_ssh_utils as bsu  # NOQA
+import var_funcs as vf  # NOQA
 
 
 # Define 'constant' functions.
 def secure_boot_mask():
-
     return 0x08000000
 
 
 def jumper_mask():
-
     return 0x04000000
 
 
 class secureboot(object):
-
     def get_secure_boot_info(self, quiet=None):
         r"""
         Get secure-boot information and return it as a tuple consisting of

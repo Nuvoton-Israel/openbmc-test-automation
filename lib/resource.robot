@@ -30,12 +30,14 @@ ${OPENBMC_USERNAME}    root
 ${OPENBMC_PASSWORD}    0penBmc
 ${REST_USERNAME}       root
 ${REST_PASSWORD}       0penBmc
+${OPENBMC_ADMIN_USERNAME}  admin
 ${OPENBMC_ADMIN_PASSWORD}  0penBmc
 ${SERVICE_USER_PASSWORD}   0penBmc
 
 # For users privilege admin or sudo.
 ${USER_TYPE}          ${EMPTY}
 
+${MANAGER_ID}  bmc
 ${CHASSIS_ID}  chassis
 
 # MTLS_ENABLED indicates whether mTLS is enabled.
@@ -57,6 +59,8 @@ ${IPMI_COMMAND}    External
 ${IPMI_CIPHER_LEVEL}  ${17}
 # IPMI timeout default.
 ${IPMI_TIMEOUT}       ${3}
+${GEN_ID_BYTE_1}  ${20}
+${GEN_ID_BYTE_2}  ${00}
 
 # Log default path for IPMI SOL.
 ${IPMI_SOL_LOG_FILE}    ${EXECDIR}${/}logs${/}sol_${OPENBMC_HOST}
@@ -97,6 +101,7 @@ ${ICMP_TIMESTAMP_REQUEST}  13
 ${ICMP_ECHO_REQUEST}       8
 ${CHANNEL_NUMBER}          1
 ${TCP_PACKETS}             tcp
+${TCP_CONNECTION}          tcp-connect
 ${ICMP_NETMASK_REQUEST}    17
 ${REDFISH_INTERFACE}       443
 ${SYN_PACKETS}             SYN
@@ -156,6 +161,18 @@ ${LDAP_SERVER_URI}          ldap://${LDAP_SERVER_HOST}
 # General tool variables
 # FFDC_DEFAULT == 1; use Default FFDC methods
 ${FFDC_DEFAULT}            ${1}
+
+# NTP Server Address
+# NTP Address needs to be given as an list.
+# For example,
+# 1 NTP Address - 14.139.60.103
+# 2 NTP Address - 14.139.60.103  14.139.60.106
+@{NTP_SERVER_ADDRESSES}    ${EMPTY}
+
+
+# Task Service related variables.
+${TASK_JSON_FILE_PATH}   data/task_state.json
+
 
 *** Keywords ***
 Get Inventory Schema

@@ -1,5 +1,5 @@
 *** Settings ***
-Documentation  Validate IPMI sensor IDs using Redfish.
+Documentation     Validate IPMI sensor IDs using Redfish.
 
 Resource          ../lib/ipmi_client.robot
 Resource          ../lib/openbmc_ffdc.robot
@@ -12,8 +12,10 @@ Test Setup        Redfish.Login
 Test Teardown     Run Keywords  FFDC On Test Case Fail  AND
 ...  Redfish.Logout
 
+Force Tags        IPMI_Sensor
 
 *** Variables ***
+
 ${allowed_temp_diff}    ${2}
 ${allowed_power_diff}   ${10}
 
@@ -126,7 +128,7 @@ Test Baseboard Temperature Via IPMI
     ${ipmi_temp_list}=  Create List
     FOR  ${line}  IN  @{lines}
         ${baseboard_temp_ipmi}=  Set Variable  ${line.split('+')[1].strip(' C')}
-        Append To List  ${ipmi_temp_list}  ${baseboard_temp_ipmi} 
+        Append To List  ${ipmi_temp_list}  ${baseboard_temp_ipmi}
     END
     ${list_length}=  Get Length  ${ipmi_temp_list}
 
@@ -215,40 +217,65 @@ Get Temperature Reading And Verify In Redfish
 
     ${redfish_value}=  Get Temperature Reading From Redfish  ${member_id}
 
-    Valid Range  ${ipmi_value}  ${redfish_value-1.000}  ${redfish_value+1.000}
+    ${keys}=  Get Dictionary Keys  ${ipmi_value}
+    FOR  ${index}  IN  @{keys}
+        ${value_diff}=  Evaluate  abs(${redfish_value["${index}"]} - ${ipmi_value["${index}"]})
+        Should Be True  ${value_diff} <= ${allowed_temp_diff}
+    END
+
 
 
 Get IPMI Sensor Reading
-    [Documentation]  Get reading from IPMI sensor reading command.
+    [Documentation]  Get IPMI sensor readings as a dictionary.
     [Arguments]  ${sensor_id}
 
     # Description of argument(s):
     # sensor_id     Sensor id used to get reading in IPMI.
 
-    ${data}=  Run IPMI Standard Command  sensor reading ${sensor_id}
+    ${sensor_list}=  Get Available Sensors  ${sensor_id}
+    ${sensor_value_dict}=  Create Dictionary
 
-    # Example reading:
-    # pcie             | 28.500
+    FOR  ${ids}  IN  @{sensor_list}
+        ${data}=  Run IPMI Standard Command  sensor reading ${ids}
 
-    ${sensor_value}=  Set Variable  ${data.split('| ')[1].strip()}
-    [Return]  ${sensor_value}
+        # Example reading:
+        # PCIE_0_Temp      | 5Ch | ok  | 41.1 | 27 degrees C
+
+        ${sensor_key}=  Set Variable  ${data.split('| ')[0].strip()}
+        ${sensor_value}=  Set Variable  ${data.split('| ')[1].strip()}
+        Set To Dictionary  ${sensor_value_dict}  ${sensor_key}  ${sensor_value}
+    END
+
+    [Return]  ${sensor_value_dict}
 
 
 Get DCMI Sensor Reading
-    [Documentation]  Get reading from DCMI sensors command.
+    [Documentation]  Get DCMI sensor readings as a dictionary.
     [Arguments]  ${sensor_id}
 
     # Description of argument(s):
     # sensor_id     Sensor id used to get reading in DCMI.
 
     ${data}=  Run IPMI Standard Command  dcmi sensors
-    ${sensor_data}=  Get Lines Containing String  ${data}  ${sensor_id}
+    ${sensor_data}=  Get Lines Containing String  ${data}  ${sensor_id}  case_insensitive
+    ${sensor_lines}=  Split To Lines  ${sensor_data}
 
     # Example reading:
-    # Record ID 0x00fd: pcie             | 28.50 degrees C   | ok
+    # Record ID 0x005c: PCIE_0_Temp      | 27 degrees C      | ok
 
-    ${sensor_value}=  Set Variable  ${sensor_data.split(' | ')[1].strip('degrees C').strip()}
-    [Return]  ${sensor_value}
+    ${sensor_value_dict}=  Create Dictionary
+
+    FOR  ${line}  IN  @{sensor_lines}
+        ${sensor}=  Set Variable  ${line.split(' | ')}
+        ${sensor_key}=  Set Variable  ${sensor[0].split(':')[1].strip()}
+        ${sensor_value}=  Set Variable  ${sensor[1].split()[0].strip()}
+        ${contains}=  Evaluate  """disabled""" in "${sensor_value}"
+
+        Run Keyword IF  "${contains}" != """True"""
+        ...  Set To Dictionary  ${sensor_value_dict}  ${sensor_key}  ${sensor_value}
+    END
+
+    [Return]  ${sensor_value_dict}
 
 
 Get Temperature Reading From Redfish
@@ -259,7 +286,8 @@ Get Temperature Reading From Redfish
     # member_id    Member id of temperature.
 
     @{thermal_uri}=  redfish_utils.Get Member List  /redfish/v1/Chassis/
-    @{redfish_readings}=  redfish_utils.Get Attribute  ${thermal_uri[0]}/${THERMAL_METRICS}  TemperatureReadingsCelsius
+    @{redfish_readings}=  redfish_utils.Get Attribute
+    ...  ${thermal_uri[0]}/${THERMAL_METRICS}  TemperatureReadingsCelsius
 
     # Example of Baseboard temperature via Redfish
 
@@ -299,36 +327,13 @@ Verify Power Reading Using IPMI And Redfish
     # Power reading state is:                        deactivated
 
     ${ipmi_reading}=  Get IPMI Power Reading
+    ${redfish_power_reading}=  redfish_utils.Get Attribute
+    ...  /redfish/v1/Chassis/${CHASSIS_ID}/Sensors/power_total_power  Reading
 
-    ${power_uri_list}=  redfish_utils.Get Members URI  /redfish/v1/Chassis/  PowerControl
-    Log List  ${power_uri_list}
-
-    # Power entries could be seen across different redfish path, remove the URI
-    # where the attribute is non-existent.
-    # Example:
-    #     ['/redfish/v1/Chassis/chassis/Power',
-    #      '/redfish/v1/Chassis/motherboard/Power']
-    FOR  ${idx}  IN  @{power_uri_list}
-        ${power}=  redfish_utils.Get Attribute  ${idx}  PowerControl
-        Log Dictionary  ${power[0]}
-
-        # Ensure the path does have the attribute else set to EMPTY as default to skip.
-        ${value}=  Get Variable Value  ${power[0]['PowerConsumedWatts']}  ${EMPTY}
-        Run Keyword If  "${value}" == "${EMPTY}"
-        ...  Remove Values From List  ${power_uri_list}  ${idx}
-
-        # Check the next available element in the list.
-        Continue For Loop If  "${value}" == "${EMPTY}"
-
-        ${ipmi_redfish_power_diff}=
-        ...  Evaluate  abs(${${power[0]['PowerConsumedWatts']}} - ${ipmi_reading['instantaneous_power_reading']})
-        Should Be True  ${ipmi_redfish_power_diff} <= ${allowed_power_diff}
-        ...  msg=Power reading above allowed threshold ${allowed_power_diff}.
-    END
-
-    # Double check, the validation has at least one valid path.
-    Should Not Be Empty  ${power_uri_list}
-    ...  msg=Should contain at least one element in the list.
+    ${ipmi_redfish_power_diff}=
+    ...  Evaluate  abs(${redfish_power_reading} - ${ipmi_reading['instantaneous_power_reading']})
+    Should Be True  ${ipmi_redfish_power_diff} <= ${allowed_power_diff}
+    ...  msg=Power reading above allowed threshold ${allowed_power_diff}.
 
 
 Verify Power Reading Via Raw Command
@@ -462,7 +467,7 @@ Get Available Sensors
 
     ${resp}=  Run IPMI Standard Command  sdr elist
     ${sensor_list}=  Create List
-    ${sensors}=  Get Lines Containing String  ${resp}  ${sensor_component}
+    ${sensors}=  Get Lines Containing String  ${resp}  ${sensor_component}  case-insensitive
     ${sensors}=  Split To Lines  ${sensors}
 
     # Example of IPMI sdr elist command.
@@ -480,7 +485,7 @@ Get Available Sensors
         ${sensor_name}=  Set Variable  ${line.split('|')[0].strip()}
 
         # Adding sensors to the list whose presence is detected.
-        ${contains}=  Evaluate  "Presence detected" in "${line}"
+        ${contains}=  Evaluate  "Presence detected" in "${line}" or "ok" in "${line}"
         Run Keyword IF  "${contains}" == "True"
         ...  Append To List  ${sensor_list}  ${sensor_name}
     END

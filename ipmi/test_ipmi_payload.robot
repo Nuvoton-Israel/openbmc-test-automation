@@ -7,16 +7,16 @@ Resource            ../lib/bmc_network_utils.robot
 Variables           ../data/ipmi_raw_cmd_table.py
 Library             ../lib/ipmi_utils.py
 
-
 Suite Setup         IPMI Payload Setup Execution
 Test Teardown       FFDC On Test Case Fail
 
+Force Tags          IPMI_Payload
 
 *** Variables ***
+
 ${user_priv}                     2
 ${operator_priv}                 3
 ${admin_level_priv}              4
-${no_access_priv}                15
 ${new_user_passwd}               0penBmc1
 ${standard_payload_type_resp}    03 00
 ${session_setup_payload_resp}    3f 00
@@ -386,7 +386,8 @@ Verify Sol Activate Disabled
 
 Set User Access Payload For Given User
     [Documentation]  Set the user access payload on given user, channel and return response.
-    [Arguments]  ${user_id}  ${operation_mode}=Enable  ${oempayload_value}=0x00  ${standard_payload_value}=0x02
+    [Arguments]  ${user_id}  ${operation_mode}=Enable  ${oempayload_value}=0x00
+    ...          ${standard_payload_value}=0x02
 
     # Description of argument(s):
     # user_id                  The user ID (e.g. "1", "2", etc.).
@@ -417,7 +418,7 @@ Get Invalid User ID
     [Documentation]  Get random invalid user ID using "channel getaccess" IPMI standard command.
 
     # Python module:  get_user_info(userid, channel_number=1)
-    ${user_info}=  Get User Info  ${EMPTY}
+    ${user_info}=  Get User Info  ${EMPTY}  ${CHANNEL_NUMBER}
     ${user_info}=  Filter Struct  ${user_info}  [('user_name', None)]  invert=1
     ${empty_user_info}=  Filter Struct  ${user_info}  [('user_name', '')]
     @{invalid_userid_list}=  Create List

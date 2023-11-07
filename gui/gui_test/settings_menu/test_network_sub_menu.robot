@@ -8,6 +8,7 @@ Resource        ../../../lib/bmc_network_utils.robot
 Suite Setup     Suite Setup Execution
 Suite Teardown  Close Browser
 
+Force Tags      Network_Sub_Menu
 
 *** Variables ***
 
@@ -15,31 +16,34 @@ ${xpath_network_heading}                 //h1[text()="Network"]
 ${xpath_interface_settings}              //h2[text()="Interface settings"]
 ${xpath_network_settings}                //h2[text()="Network settings"]
 ${xpath_static_ipv4}                     //h2[text()="IPv4"]
-${xpath_static_dns}                      //h2[text()="Static DNS"]
 ${xpath_domain_name_toggle}              //*[@data-test-id="networkSettings-switch-useDomainName"]
-${xpath_dns_servers_toggle}              //*[@data-test-id="networkSettings-switch-useDns"]
 ${xpath_ntp_servers_toggle}              //*[@data-test-id="networkSettings-switch-useNtp"]
 ${xpath_add_static_ipv4_address_button}  //button[contains(text(),"Add static IPv4 address")]
-${xpath_add_dns_ip_address_button}       //button[contains(text(),"Add IP address")]
 ${xpath_hostname}                        //*[@title="Edit hostname"]
 ${xpath_hostname_input}                  //*[@id="hostname"]
 ${xpath_input_ip_address}                //*[@id="ipAddress"]
 ${xpath_input_gateway}                   //*[@id="gateway"]
 ${xpath_input_subnetmask}                //*[@id="subnetMask"]
-${xpath_input_static_dns}                //*[@id="staticDns"]
 ${xpath_cancel_button}                   //button[contains(text(),'Cancel')]
 ${xpath_delete_dns_server}               //*[@title="Delete DNS address"]
+${xpath_save_button}                     //button[contains(text(),'Save')]
+${xpath_dhcp_toggle_switch}              //*[@id='dhcpSwitch']
 
 ${dns_server}                            10.10.10.10
 ${test_ipv4_addr}                        10.7.7.7
+${test_ipv4_addr_1}                      10.7.7.8
+${out_of_range_ip}                       10.7.7.256
+${string_ip}                             aa.bb.cc.dd
+${negative_ip}                           10.-7.-7.-7
+${less_octet_ip}                         10.3.36
+${hex_ip}                                0xa.0xb.0xc.0xd
+${spl_char_ip}                           @@@.%%.44.11
 ${test_subnet_mask}                      255.255.0.0
 ${alpha_netmask}                         ff.ff.ff.ff
 ${out_of_range_netmask}                  255.256.255.0
 ${more_byte_netmask}                     255.255.255.0.0
 ${lowest_netmask}                        128.0.0.0
-${test_gateway}                          10.7.7.1
 ${test_hostname}                         openbmc
-
 
 *** Test Cases ***
 
@@ -71,6 +75,7 @@ Verify Existence Of All Buttons In Network Page
     Page Should Contain Button  ${xpath_domain_name_toggle}
     Page Should Contain Button  ${xpath_dns_servers_toggle}
     Page Should Contain Button  ${xpath_ntp_servers_toggle}
+    Page Should Contain Button  ${xpath_dhcp_toggle_switch}
 
 
 Verify Existence Of All Fields In Hostname
@@ -85,7 +90,7 @@ Verify Existence Of All Fields In Hostname
     Wait Until Page Contains  Edit hostname  timeout=1min
     Page Should Contain Textfield  ${xpath_hostname_input}
     Page Should Contain Button  ${xpath_cancel_button}
-    Page Should Contain Button  ${xpath_add_button}
+    Page Should Contain Button  ${xpath_save_button}
 
 
 Verify Existence Of All Fields In Static IP Address
@@ -132,36 +137,65 @@ Configure And Verify DNS Server Via GUI
 Configure Static IPv4 Netmask Via GUI And Verify
     [Documentation]  Login to GUI Network page, configure static IPv4 netmask and verify.
     [Tags]  Configure_Static_IPv4_Netmask_Via_GUI_And_Verify
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
     [Template]  Add Static IP Address And Verify
 
     # ip_addresses      subnet_masks             gateway          expected_status
-    ${test_ipv4_addr}   ${lowest_netmask}        ${test_gateway}  Success
-    ${test_ipv4_addr}   ${more_byte_netmask}     ${test_gateway}  Invalid format
-    ${test_ipv4_addr}   ${alpha_netmask}         ${test_gateway}  Invalid format
-    ${test_ipv4_addr}   ${out_of_range_netmask}  ${test_gateway}  Invalid format
-    ${test_ipv4_addr}   ${test_subnet_mask}      ${test_gateway}  Success
-
-
-Configure Hostname Via GUI And Verify
-    [Documentation]  Login to GUI Network page, configure hostname and verify.
-    [Tags]  Configure_Hostname_Via_GUI_And_Verify
-    [Teardown]  Configure And Verify Network Settings Via GUI
-    ...  ${xpath_hostname}  ${xpath_hostname_input}  ${hostname}
-
-    ${hostname}=  Get BMC Hostname
-    Configure And Verify Network Settings Via GUI  ${xpath_hostname}
-    ...  ${xpath_hostname_input}  ${test_hostname}
-
-    ${bmc_hostname}=  Get BMC Hostname
-    Should Be Equal As Strings  ${bmc_hostname}  ${test_hostname}
+    ${test_ipv4_addr}   ${lowest_netmask}        ${default_gateway}  Success
+    ${test_ipv4_addr}   ${more_byte_netmask}     ${default_gateway}  Invalid format
+    ${test_ipv4_addr}   ${alpha_netmask}         ${default_gateway}  Invalid format
+    ${test_ipv4_addr}   ${out_of_range_netmask}  ${default_gateway}  Invalid format
+    ${test_ipv4_addr}   ${test_subnet_mask}      ${default_gateway}  Success
 
 
 Configure And Verify Static IP Address
     [Documentation]  Login to GUI Network page, configure static ip address and verify.
     [Tags]  Configure_And_Verify_Static_IP_Address
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
 
-    ${default_gateway}=  Get BMC Default Gateway
-    Add Static IP Address And Verify  ${test_ipv4_addr}  ${test_subnet_mask}  ${defaut_gateway}  Success
+    Add Static IP Address And Verify  ${test_ipv4_addr}  ${test_subnet_mask}  ${default_gateway}  Success
+
+
+Configure And Verify Multiple Static IP Address
+    [Documentation]  Login to GUI Network page, configure multiple static IP address and verify.
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
+    [Tags]  Configure_And_Verify_Multiple_Static_IP_Address
+
+    Add Static IP Address And Verify  ${test_ipv4_addr}  ${test_subnet_mask}  ${default_gateway}  Success
+    Add Static IP Address And Verify  ${test_ipv4_addr_1}  ${test_subnet_mask}  ${default_gateway}  Success
+
+
+Configure And Verify Invalid Static IP Address
+    [Documentation]  Login to GUI Network page, configure invalid static IP address and verify.
+    [Tags]  Configure_And_Verify_Invalid_Static_IP_Address
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
+    [Template]  Add Static IP Address And Verify
+
+    # ip                 subnet_mask          gateway             status
+    ${out_of_range_ip}   ${test_subnet_mask}  ${default_gateway}  Invalid format
+    ${less_octet_ip}     ${test_subnet_mask}  ${default_gateway}  Invalid format
+    ${string_ip}         ${test_subnet_mask}  ${default_gateway}  Invalid format
+    ${negative_ip}       ${test_subnet_mask}  ${default_gateway}  Invalid format
+    ${hex_ip}            ${test_subnet_mask}  ${default_gateway}  Invalid format
+    ${spl_char_ip}       ${test_subnet_mask}  ${default_gateway}  Invalid format
+
+
+Configure Hostname Via GUI And Verify
+    [Documentation]  Login to GUI Network page, configure hostname and verify.
+    [Tags]  Configure_Hostname_Via_GUI_And_Verify
+    [Teardown]  Configure the Hostname Back And Verify
+
+    ${hostname}=  Get BMC Hostname
+    Set Suite Variable  ${hostname}
+    Configure And Verify Network Settings Via GUI  ${xpath_hostname}
+    ...  ${xpath_hostname_input}  ${test_hostname}
+
+    ${bmc_hostname}=  Get BMC Hostname
+    Should Be Equal As Strings  ${bmc_hostname}  ${test_hostname}
 
 
 *** Keywords ***
@@ -170,38 +204,31 @@ Suite Setup Execution
     [Documentation]  Do suite setup tasks.
 
     Launch Browser And Login GUI
-    Click Element  ${xpath_settings_menu}
+    Wait Until Keyword Succeeds  1 min  15 sec
+    ...  Click Element  ${xpath_settings_menu}
     Click Element  ${xpath_network_sub_menu}
     Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  network
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30
+    ${default_gateway}=  Get BMC Default Gateway
+    Set Suite Variable  ${default_gateway}
 
+Launch Browser Login GUI And Navigate To Network Page
+    [Documentation]  Launch browser Login GUI and navigate to network page.
 
-Add DNS Servers And Verify
-    [Documentation]  Login to GUI Network page,add DNS server on BMC
-    ...  and verify it via BMC CLI.
-    [Arguments]  ${dns_server}   ${expected_status}=Valid format
+    Launch Browser And Login GUI
+    Wait Until Keyword Succeeds  1 min  15 sec
+    ...  Click Element  ${xpath_settings_menu}
+    Click Element  ${xpath_network_sub_menu}
+    Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  network
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30
 
-    # Description of the argument(s):
-    # dns_server           A list of static name server IPs to be
-    #                      configured on the BMC.
-    # expected_status      Expected status while adding DNS server address
-    # ...                  (e.g. Invalid format / Field required).
+Configure the Hostname Back And Verify
+    [Documentation]  Configure the hostname back.
 
-    Wait Until Page Contains Element  ${xpath_add_dns_ip_address_button}  timeout=15sec
-
-    Click Button  ${xpath_add_dns_ip_address_button}
-    Input Text  ${xpath_input_static_dns}  ${dns_server}
-    Click Button  ${xpath_add_button}
-    Run keyword if  '${expected_status}' != 'Valid format'
-    ...  Run keywords  Page Should Contain  ${expected_status}  AND  Return From Keyword
-
-    Wait Until Page Contains Element  ${xpath_add_dns_ip_address_button}  timeout=10sec
-    Wait Until Page Contains  ${dns_server}  timeout=40sec
-
-    # Check if newly added DNS server is configured on BMC.
-    ${cli_name_servers}=  CLI Get Nameservers
-    ${cmd_status}=  Run Keyword And Return Status
-    ...  List Should Contain Sub List  ${cli_name_servers}  ${dns_server}
-
+    Configure And Verify Network Settings Via GUI
+    ...  ${xpath_hostname}  ${xpath_hostname_input}  ${hostname}
+    ${bmc_hostname_after}=  Get BMC Hostname
+    Should Be Equal As Strings  ${bmc_hostname_after}  ${hostname}
 
 Delete DNS Servers And Verify
     [Documentation]  Login to GUI Network page,delete static name servers
@@ -255,5 +282,9 @@ Configure And Verify Network Settings Via GUI
 
     Wait Until Keyword Succeeds  30 sec  10 sec  Click Element  ${xpath_nw_settings}
     Input Text  ${xpath_nw_settings_input_field}  ${input_value}
-    Click Button  ${xpath_add_button}
+    Click Button  ${xpath_save_button}
+
+    # Re-Login gui and navigate to network page.
+    Launch Browser Login GUI And Navigate To Network Page
+
     Wait Until Page Contains  ${input_value}  timeout=30sec

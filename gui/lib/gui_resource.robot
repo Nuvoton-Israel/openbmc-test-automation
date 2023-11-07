@@ -10,15 +10,16 @@ Variables      ../data/gui_variables.py
 
 *** Variables ***
 ${obmc_gui_url}              https://${OPENBMC_HOST}
+${xpath_power_page}          //*[@data-test-id='appHeader-container-power']
+${xpath_power_shutdown}      //*[@data-test-id='serverPowerOperations-button-shutDown']
+${xpath_power_power_on}      //*[@data-test-id='serverPowerOperations-button-powerOn']
+${xpath_power_reboot}        //*[@data-test-id='serverPowerOperations-button-reboot']
+${xpath_confirm}             //button[contains(text(),'Confirm')]
 
 # Default GUI browser and mode is set to "Firefox" and "headless"
 # respectively here.
 ${GUI_BROWSER}               ff
 ${GUI_MODE}                  headless
-
-${CMD_INTERNAL_FAILURE}      busctl call xyz.openbmc_project.Logging /xyz/openbmc_project/logging
-...  xyz.openbmc_project.Logging.Create Create ssa{ss} xyz.openbmc_project.Common.Error.InternalFailure
-...  xyz.openbmc_project.Logging.Entry.Level.Error 0
 
 
 *** Keywords ***
@@ -72,6 +73,13 @@ Launch Headless Browser
 
 
 Launch Browser And Login GUI
+    [Documentation]  Launch browser and login to OpenBMC GUI, retry 2 attempts
+    ...              in 1 minute time.
+
+    Wait Until Keyword Succeeds  130 sec   65 sec  Retry Browser Login Attempts
+
+
+Retry Browser Login Attempts
     [Documentation]  Launch browser and login to OpenBMC GUI.
 
     Open Browser With URL  ${obmc_gui_url}
@@ -87,9 +95,10 @@ Login GUI
     # password  The password to be used for login.
 
     Go To  ${obmc_gui_url}
-    Wait Until Element Is Enabled  ${xpath_textbox_username}
-    Input Text  ${xpath_textbox_username}  ${username}
-    Input Password  ${xpath_textbox_password}  ${password}
+    Wait Until Element Is Enabled  ${xpath_login_username_input}
+    Input Text  ${xpath_login_username_input}  ${username}
+    Input Password  ${xpath_login_password_input}  ${password}
+    Wait Until Element Is Enabled  ${xpath_login_button}
     Click Element  ${xpath_login_button}
     Wait Until Page Contains  Overview  timeout=60s
 
@@ -105,7 +114,7 @@ Logout GUI
 Generate Test Error Log
     [Documentation]  Generate test error log.
 
-    BMC Execute Command  ${CMD_INTERNAL_FAILURE}
+    BMC Execute Command  ${CMD_UNRECOVERABLE_ERROR}
 
 
 Set Timezone In Profile Settings Page
@@ -154,6 +163,86 @@ Reboot BMC via GUI
     Click Element  ${xpath_operations_menu}
     Click Element  ${xpath_reboot_bmc_sub_menu}
     Click Button  ${xpath_reboot_bmc_button}
-    Click Button  ${xpath_confirm_bmc_reboot}
+    Wait Until Keyword Succeeds  30 sec  10 sec  Click Button  ${xpath_confirm_bmc_reboot}
     Wait Until Keyword Succeeds  2 min  10 sec  Is BMC Unpingable
     Wait For Host To Ping  ${OPENBMC_HOST}  1 min
+
+
+Add DNS Servers And Verify
+    [Documentation]  Login to GUI Network page,add DNS server on BMC
+    ...  and verify it via BMC CLI.
+    [Arguments]  ${dns_server}   ${expected_status}=Valid format
+
+    # Description of the argument(s):
+    # dns_server           A list of static name server IPs to be
+    #                      configured on the BMC.
+    # expected_status      Expected status while adding DNS server address
+    #                      (e.g. Invalid format / Field required).
+
+    Wait Until Page Contains Element  ${xpath_add_dns_ip_address_button}  timeout=15sec
+
+    Click Button  ${xpath_add_dns_ip_address_button}
+    Input Text  ${xpath_input_static_dns}  ${dns_server}
+    Click Button  ${xpath_add_button}
+    Run keyword if  '${expected_status}' != 'Valid format'
+    ...  Run keywords  Page Should Contain  ${expected_status}  AND  Return From Keyword
+
+    Wait Until Page Contains Element  ${xpath_add_dns_ip_address_button}  timeout=10sec
+    Wait Until Page Contains  ${dns_server}  timeout=40sec
+
+    # Check if newly added DNS server is configured on BMC.
+    ${cli_name_servers}=  CLI Get Nameservers
+    ${cmd_status}=  Run Keyword And Return Status
+    ...  List Should Contain Sub List  ${cli_name_servers}  ${dns_server}
+
+
+Navigate To Server Power Page
+    [Documentation]  Navigate To Server Power Page.
+
+    Click Element  ${xpath_power_page}
+    Wait Until Element Is Not Visible  ${xpath_progress_bar}  timeout=30
+
+
+Power Off Server
+    [Documentation]  Powering off server.
+
+    Navigate To Server Power Page
+    ${present}=    Run Keyword And Return Status
+    ...  Element Should Be Visible    ${xpath_power_shutdown}
+    IF  ${present}
+      Click Element  ${xpath_power_shutdown}
+      Click Button  ${xpath_confirm}
+      Wait Until Element Is Visible  ${xpath_power_poweron}  timeout=60
+    ELSE
+      Log To console    Server is already powered Off.
+    END
+
+
+Power On Server
+    [Documentation]  Powering on server.
+
+    Navigate To Server Power Page
+    ${present}=    Run Keyword And Return Status
+    ...  Element Should Be Visible    ${xpath_power_power_on}
+    IF  (${present})
+      Click Element  ${xpath_power_power_on}
+      Wait Until Element Is Visible  ${xpath_power_shutdown}  timeout=60
+    ELSE
+      Log To console    Server is already powered On.
+    END
+
+
+Reboot Server
+    [Documentation]  Rebooting the server.
+
+    Navigate To Server Power Page
+    ${present}=    Run Keyword And Return Status
+    ...  Element Should Be Visible    ${xpath_power_reboot}
+    IF  ${present}
+      Click Element  ${xpath_power_reboot}
+      Wait Until Element Is Visible  ${xpath_confirm}  timeout=30
+      Click Button  ${xpath_confirm}
+      Wait Until Element Is Visible  ${xpath_power_reboot}  timeout=60
+    ELSE
+      Log To console    Server is already powered Off, can't reboot.
+    END

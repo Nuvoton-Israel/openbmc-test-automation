@@ -7,6 +7,7 @@ Resource        ../../lib/gui_resource.robot
 Suite Setup     Launch Browser And Login GUI
 Suite Teardown  Close Browser
 
+Force Tags      GUI_Header
 
 *** Variables ***
 
@@ -29,7 +30,7 @@ Verify Server Health Button
 
     Wait Until Element Is Visible   ${xpath_server_health_header}
     Click Element  ${xpath_server_health_header}
-    Wait Until Page Contains Element  ${xpath_event_header}  timeout=15s
+    Wait Until Page Contains Element  ${xpath_event_logs_heading}  timeout=15s
 
 
 Verify Server Power Button
@@ -48,3 +49,4 @@ Verify GUI Logout
     Click Element  ${xpath_root_button_menu}
     Click Element  ${xpath_logout_button}
     Wait Until Page Contains Element  ${xpath_login_button}  timeout=15s
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30

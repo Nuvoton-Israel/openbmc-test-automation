@@ -150,12 +150,12 @@ Set RequestedActivation To None
     Set Host Software Property  @{software_objects}[0]  RequestedActivation
     ...  ${REQUESTED_NONE}
     ${software_properties}=  Get Host Software Property  @{software_objects}[0]
-    Should Be Equal As Strings  &{software_properties}[RequestedActivation]
+    Should Be Equal As Strings  ${software_properties}[RequestedActivation]
     ...  ${REQUESTED_NONE}
 
 
 Set RequestedActivation And Activation To Invalid Value
-    [Documentation]  Set the RequestedActivation and Activation propreties of
+    [Documentation]  Set the RequestedActivation and Activation properties of
     ...              the image to an invalid value and verify that it was not
     ...              changed.
     [Template]  Set Property To Invalid Value And Verify No Change

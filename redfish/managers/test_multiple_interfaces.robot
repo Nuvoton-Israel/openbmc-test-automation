@@ -25,6 +25,9 @@ Suite Teardown  Run Keywords  Redfish1.Logout  AND  Redfish.Logout
 *** Variables ***
 
 ${cmd_prefix}  ipmitool -I lanplus -C 17 -p 623 -U ${OPENBMC_USERNAME} -P ${OPENBMC_PASSWORD}
+${test_ipv4_addr}     10.7.7.7
+${test_ipv4_addr2}    10.7.7.8
+${test_subnet_mask}   255.255.255.0
 
 *** Test Cases ***
 
@@ -63,12 +66,36 @@ Verify LDAP Login Works When Eth1 IP Is Not Configured
     [Tags]  Verify_LDAP_Login_Works_When_Eth1_IP_Is_Not_Configured
     [Setup]  Run Keywords  Set Test Variable  ${CHANNEL_NUMBER}  ${2}
     ...  AND  Delete IP Address  ${OPENBMC_HOST_1}
-    [Teardown]  Run Keywords  Redfish.Login  AND
+    ...  AND  Redfish.Login
+    [Teardown]  Run Keywords  Redfish.Logout  AND
     ...  Add IP Address  ${OPENBMC_HOST_1}  ${eth1_subnet_mask}  ${eth1_gateway}
 
     Create LDAP Configuration
-    Redfish.Login  ${LDAP_USER}  ${LDAP_USER_PASSWORD}
     Redfish.Logout
+    Redfish.Login  ${LDAP_USER}  ${LDAP_USER_PASSWORD}
+
+
+Verify LDAP Login Works When Both Interfaces Are Configured
+    [Documentation]  Verify LDAP login works when both interfaces are configured.
+    [Tags]  Verify_LDAP_Login_Works_When_Both_Interfaces_Are_Configured
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
+
+    Create LDAP Configuration
+    Redfish.Logout
+    Redfish.Login  ${LDAP_USER}  ${LDAP_USER_PASSWORD}
+
+
+Verify Secure LDAP Login Works When Both Interfaces Are Configured
+    [Documentation]  Verify Secure LDAP login works when both the interfaces are configured.
+    [Tags]  Verify_Secure_LDAP_Login_Works_When_Both_Interfaces_Are_Configured
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
+
+    Create LDAP Configuration  ${LDAP_TYPE}  ${LDAP_SERVER_URI_1}  ${LDAP_BIND_DN}
+    ...  ${LDAP_BIND_DN_PASSWORD}  ${LDAP_BASE_DN}
+    Redfish.Logout
+    Redfish.Login  ${LDAP_USER}  ${LDAP_USER_PASSWORD}
 
 
 Verify SNMP Works When Eth1 IP Is Not Configured
@@ -112,7 +139,6 @@ Verify Both Interfaces Access Concurrently Via Redfish
     Should Be Equal  ${resp.dict["DHCPv4"]['UseDNSServers']}  ${True}
     Should Be Equal  ${resp1.dict["DHCPv4"]['UseDNSServers']}  ${True}
 
-
 Able To Access Serial Console Via Both Network Interfaces
     [Documentation]  Able to access serial console via both network interfaces.
     [Tags]  Able_To_Access_Serial_Console_Via_Both_Network_Interfaces
@@ -120,7 +146,6 @@ Able To Access Serial Console Via Both Network Interfaces
     Open Connection And Log In  host=${OPENBMC_HOST}  port=2200
     Open Connection And Log In  host=${OPENBMC_HOST_1}  port=2200
     Close All Connections
-
 
 Verify IPMI Works On Both Network Interfaces
     [Documentation]  Verify IPMI works on both network interfaces.
@@ -131,6 +156,18 @@ Verify IPMI Works On Both Network Interfaces
     ${status2}=  Run IPMI  ${OPENBMC_HOST_1}  power status
     Should Be Equal  ${status1}  ${status2}
 
+Verify Modifying IP Address Multiple Times On Interface
+    [Documentation]  Verify modifying IP address multiple times on interface.
+    [Tags]  Verify_Modifying_IP_Address_Multiple_Times_On_Interface
+    [Teardown]  Run Keywords
+    ...  Delete IP Address  ${test_ipv4_addr}  AND  Test Teardown
+
+    ${test_gateway}=  Get BMC Default Gateway
+    Add IP Address  ${test_ipv4_addr}  ${test_subnet_mask}  ${test_gateway}
+    Update IP Address  ${test_ipv4_addr}  ${test_ipv4_addr2}  ${test_subnet_mask}  ${test_gateway}
+    Update IP Address  ${test_ipv4_addr2}  ${test_ipv4_addr}  ${test_subnet_mask}  ${test_gateway}
+    Run Keyword  Wait For Host To Ping  ${OPENBMC_HOST}  ${NETWORK_TIMEOUT}
+    Run Keyword  Wait For Host To Ping  ${OPENBMC_HOST_1}  ${NETWORK_TIMEOUT}
 
 Verify Able To Load Certificates Via Eth1 IP Address
     [Documentation]  Verify able to load certificates via eth1 IP address.

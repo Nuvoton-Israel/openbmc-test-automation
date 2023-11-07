@@ -18,11 +18,8 @@ ${valid_password2}      0penBmc2
 ${admin_level_priv}     4
 ${operator_level_priv}  3
 ${readonly_level_priv}  2
-# Refer:  #openbmc/phosphor-user-manager/blob/master/user_mgr.cpp
-# ipmiMaxUsers = 15;    <-- IPMI
-# maxSystemUsers = 30;  <-- Max system redfish account users allowed
 ${ipmi_max_num_users}   ${15}
-${max_num_users}        ${30}
+${max_num_users}        ${15}
 ${empty_name_pattern}   ^User Name\\s.*\\s:\\s$
 
 ** Test Cases **
@@ -231,7 +228,7 @@ Verify Failure To Exceed Max Number Of Users
 
     @{username_list}=  Create List
 
-    # Create users to reach maximum users count (i.e. 30 users).
+    # Create users to reach maximum users count (i.e. 15 users).
     FOR  ${INDEX}  IN RANGE  ${current_user_count}  ${max_num_users}
       ${random_username}=  Generate Random String  8  [LETTERS]
       Set To Dictionary  ${payload}  UserName  ${random_username}
@@ -333,7 +330,7 @@ Find Free User Id
     FOR    ${jj}    IN RANGE    300
         # IPMI maximum users count (i.e. 15 users).
         ${random_userid}=  Evaluate  random.randint(1, ${ipmi_max_num_users})  modules=random
-        ${access}=  Run IPMI Standard Command  channel getaccess 1 ${random_userid}
+        ${access}=  Run IPMI Standard Command  channel getaccess ${CHANNEL_NUMBER} ${random_userid}
 
         ${name_line}=  Get Lines Containing String  ${access}  User Name
         Log To Console  For ID ${random_userid}: ${name_line}

@@ -13,8 +13,7 @@ Test Teardown       Test Teardown Execution
 Suite Setup            Suite Setup Execution
 Suite Teardown         Suite Teardown Execution
 
-Force Tags          SOL_Test
-
+Force Tags          IPMI_SOL
 
 *** Variables ***
 
@@ -294,13 +293,14 @@ Verify SOL Set In Progress
 Check IPMI SOL Output Content
     [Documentation]  Check if SOL has given content.
     [Arguments]  ${data}  ${file_path}=${IPMI_SOL_LOG_FILE}
+
     # Description of argument(s):
     # data       Content which need to be checked(e.g. Petitboot, ISTEP).
     # file_path  The file path on the local machine to check SOL content.
     #            By default it check SOL content from log/sol_<BMC_IP>.
 
     ${output}=  OperatingSystem.Get File  ${file_path}  encoding_errors=ignore
-    Should Contain  ${output}  ${data}  case_insensitive=True
+    Should Match Regexp  ${output}  ${data}  case_insensitive=True
 
 
 Verify SOL Setting
@@ -347,12 +347,21 @@ Verify SOL Setting
     Initiate Host Boot Via External IPMI  wait=${0}
 
     Activate SOL Via IPMI
+    # Content takes maximum of 10 minutes to display in SOL console
+    # SOL_BIOS_OUTPUT - BIOS SOL console output
+    ${status}=  Run Keyword And Return Status  Wait Until Keyword Succeeds  10 mins  15 secs
+    ...  Check IPMI SOL Output Content  ${SOL_BIOS_OUTPUT}
 
-    Wait Until Keyword Succeeds  3 mins  15 secs
-    ...  Check IPMI SOL Output Content  Processor Type
+    Run Keyword If  '${status}' == 'False'
+    ...  Run Keywords  IPMI Power Off  AND  FAIL  msg=BIOS not loaded.
 
-    Wait Until Keyword Succeeds  15 mins  15 secs
-    ...  Check IPMI SOL Output Content  cs20-desktop
+    # SOL_LOGIN_OUTPUT - SOL output login prompt
+    # Once host reboot completes, SOL console may take maximum of 15 minutes to get the login prompt.
+    ${status}=  Run Keyword And Return Status  Wait Until Keyword Succeeds  15 mins  15 secs
+    ...  Check IPMI SOL Output Content  ${SOL_LOGIN_OUTPUT}
+
+    Run Keyword If  '${status}' == 'False'
+    ...  IPMI Power Off
 
 
 Get SOL Setting

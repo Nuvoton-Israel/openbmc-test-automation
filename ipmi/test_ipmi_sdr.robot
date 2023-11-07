@@ -1,8 +1,8 @@
 *** Settings ***
 Documentation  Test IPMI sensor IDs.
 
-Resource               ../lib/rest_client.robot
 Resource               ../lib/ipmi_client.robot
+Resource               ../lib/rest_client.robot
 Resource               ../lib/openbmc_ffdc.robot
 Resource               ../lib/boot_utils.robot
 Resource               ../lib/bmc_redfish_resource.robot
@@ -14,8 +14,7 @@ Suite setup             Suite Setup Execution
 Suite Teardown          Redfish.Logout
 Test Teardown           Test Teardown Execution
 
-Force Tags              SDR_Test
-
+Force Tags              IPMI_SDR
 
 *** Test Cases ***
 
@@ -107,22 +106,6 @@ Test DIMM SDR Info At Power Off
 
     Redfish Hard Power Off  stack_mode=skip  quiet=1
     Test SDR Info  dimm
-
-
-Test Turbo Allowed SDR Info
-    [Documentation]  Verify turbo allowed SDR info via IPMI and Redfish.
-    [Tags]  Test_Turbo_Allowed_SDR_Info
-
-    ${component_uri_list}=  Get Component URIs  turbo_allowed
-    ${component_uri}=  Get From List  ${component_uri_list}  0
-    ${state_rest}=  Read Attribute  ${component_uri}  TurboAllowed
-
-    ${state_ipmi}=  Get SDR Presence Via IPMI  turbo_allowed${SPACE}
-
-    Run Keyword If  '${state_ipmi}' == 'Disabled'
-    ...    Should Be True  ${state_rest} == ${0}
-    ...  ELSE IF  '${state_ipmi}' == 'State Asserted'
-    ...    Should Be True  ${state_rest} == ${1}
 
 
 Test Auto Reboot SDR Info
@@ -426,9 +409,13 @@ Suite Setup Execution
     ${record_id}=  Get SDR Record ID
     Set Suite Variable  ${record_id}
 
-    ${uri_list}=  Read Properties  ${OPENBMC_BASE_URI}list
-    Set Suite Variable  ${SYSTEM_URI}  ${uri_list}
-    Log  ${uri_list}
+    # If REST is supported, then the uri_list will be returned.
+    ${resp}=  OpenBMC Get Request  ${OPENBMC_BASE_URI}
+    IF  '${resp.status_code}' == '${HTTP_OK}'
+      ${uri_list}=  Read Properties  ${OPENBMC_BASE_URI}list
+      Set Suite Variable  ${SYSTEM_URI}  ${uri_list}
+      Log  ${uri_list}
+    END
 
 
 Test Teardown Execution

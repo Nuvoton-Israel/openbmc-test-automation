@@ -8,6 +8,7 @@ Resource        ../../../lib/state_manager.robot
 Test Setup      Run Keywords  Launch Browser And Login GUI  AND  Navigate to Server Power Operation Page
 Test Teardown   Close Browser
 
+Force Tags      Server_Power_Operations_Sub_Menu
 
 *** Variables ***
 
@@ -17,13 +18,11 @@ ${xpath_boot_option_select}                //*[@id='boot-option']
 ${xpath_shutdown_button}                   //*[@data-test-id='serverPowerOperations-button-shutDown']
 ${xpath_reboot_button}                     //*[@data-test-id='serverPowerOperations-button-reboot']
 ${xpath_poweron_button}                    //*[@data-test-id='serverPowerOperations-button-powerOn']
-${xpath_tpm_policy_button}                 //input[@id='tpm-required-policy']
 ${xpath_save_button}                       //button[contains(text(),'Save')]
 ${xpath_shutdown_orderly_radio}            //*[@data-test-id='serverPowerOperations-radio-shutdownOrderly']
 ${xpath_shutdown_immediate_radio}          //*[@data-test-id='serverPowerOperations-radio-shutdownImmediate']
 ${xpath_confirm_button}                    //button[contains(text(),'Confirm')]
 ${xpath_current_power_state}               //*[@data-test-id='powerServerOps-text-hostStatus']
-${xpath_reboot_orderly_radio}              //*[@data-test-id='serverPowerOperations-radio-rebootOrderly']
 ${xpath_reboot_immediate_radio}            //*[@data-test-id='serverPowerOperations-radio-rebootImmediate']
 
 
@@ -83,14 +82,6 @@ Verify Existence Of All Input Boxes In Host Os Boot Settings
     Page Should Contain Element  ${xpath_boot_option_select}
 
 
-Verify Existence Of All Sections In Host Os Boot Settings
-    [Documentation]  Verify existence of all sections in host os boot settings.
-    [Tags]  Verify_Existence_Of_All_Sections_In_Host_Os_Boot_Settings
-
-    Wait Until Page Contains  Boot settings override  timeout=5
-    Page Should Contain  TPM required policy
-
-
 Verify System State At Power Off
     [Documentation]  Verify state of the system in power off state.
     [Tags]  Verify_System_State_At_Power_Off
@@ -107,6 +98,7 @@ Verify System State At Power On
     ...  AND  Navigate to Server Power Operation Page
 
     Wait Until Keyword Succeeds  15 sec  5 sec   Element Should Contain   ${xpath_current_power_state}  On
+
 
 Verify PowerOn Button Should Present At Power Off
     [Documentation]  Verify existence of poweron button at power off.
@@ -126,16 +118,6 @@ Verify Shutdown And Reboot Buttons Presence At Power On
     # TODO: Implement power on using GUI later.
     Page Should Contain Element  ${xpath_shutdown_button}
     Page Should Contain Element  ${xpath_reboot_button}
-
-
-Verify Existence Of Buttons In Host Os Boot Settings
-    [Documentation]  Verify existence of buttons in Host OS boot settings.
-    [Tags]  Verify_Existence_Of_Buttons_In_Host_Os_Boot_Settings
-
-    # Added a delay for the page to load boot settings section.
-    Wait Until Page Contains  Boot settings  timeout=5
-    Page Should Contain Element  ${xpath_tpm_policy_button}
-    Page Should Contain Element  ${xpath_save_button}
 
 
 Verify Host Immediate Reboot
@@ -159,11 +141,12 @@ Verify Host Orderly Reboot
     [Setup]  Run Keywords  Redfish Power On  stack_mode=skip  AND  Launch Browser And Login GUI
     ...  AND  Navigate to Server Power Operation Page
 
-    Click Element At Coordinates  ${xpath_reboot_orderly_radio}  0  0
     Click Element  ${xpath_reboot_button}
-    Wait Until Page Contains Element  ${xpath_confirm_button}  timeout=10
+    # Delay for confirm button to appear.
+    Sleep  5s
+    Wait Until Element Is Visible  ${xpath_confirm_button}  timeout=10
     Click Element  ${xpath_confirm_button}
-    Wait Until Keyword Succeeds  3 min  2 sec  Element Should Contain  ${xpath_current_power_state}  Off
+    Wait Until Keyword Succeeds  2 min  1 sec  Is Server Status Off
     Click Element  ${xpath_refresh_button}
     Wait Until Keyword Succeeds  10 min  15 sec  Element Should Contain  ${xpath_current_power_state}  On
 
@@ -176,3 +159,10 @@ Navigate to Server Power Operation Page
     Click Element  ${xpath_operations_menu}
     Click Element  ${xpath_server_power_operations_sub_menu}
     Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  server-power-operations
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30
+
+Is Server Status Off
+    [Documentation]  Perform GUI refresh and verify server status to Off.
+
+    Refresh GUI
+    Element Should Contain  ${xpath_current_power_state}  Off

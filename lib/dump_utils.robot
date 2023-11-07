@@ -2,6 +2,7 @@
 Documentation  This module provides general keywords for dump.
 
 Library         bmc_ssh_utils.py
+Variables       ../data/variables.py
 
 *** Variables ***
 
@@ -155,29 +156,60 @@ Delete All Dumps
 
 
 Redfish Delete BMC Dump
-    [Documentation]  Deletes a given BMC dump via Redfish..
+    [Documentation]  Deletes a given BMC dump via Redfish.
     [Arguments]  ${dump_id}
 
     # Description of Argument(s):
     # dump_id  An integer value that identifies a particular dump (e.g. 1, 3).
 
-    Redfish.Delete  /redfish/v1/Managers/bmc/LogServices/Dump/Entries/${dump_id}
+    Redfish.Delete  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries/${dump_id}
 
 
 Redfish Delete All BMC Dumps
     [Documentation]  Delete all BMC dumps via Redfish.
 
     # Check if dump entries exist, if not return.
-    ${resp}=  Redfish.Get  /redfish/v1/Managers/bmc/LogServices/Dump/Entries
+    ${resp}=  Redfish.Get  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries
     Return From Keyword If  ${resp.dict["Members@odata.count"]} == ${0}
 
-    Redfish.Post  /redfish/v1/Managers/bmc/LogServices/Dump/Actions/LogService.ClearLog
+    Redfish.Post  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Actions/LogService.ClearLog
+
+
+Redfish Get All System Dumps
+     [Documentation]  Get the system dump log entries.
+
+     ${resp}=  Redfish.Get  ${REDFISH_SYSTEM_DUMP}
+
+     [Return]  ${resp.dict}
+
+
+Get Redfish BMC Dump Log Entries
+     [Documentation]  Get the BMC dump log entries.
+
+     ${resp}=  Redfish.Get  ${REDFISH_DUMP_URI}
+
+     [Return]  ${resp.dict}
 
 
 Redfish Delete All System Dumps
     [Documentation]  Delete all system  dumps via Redfish.
 
     Redfish.Post  /redfish/v1/Systems/system/LogServices/Dump/Actions/LogService.ClearLog
+
+
+Redfish BMC Dump Should Not Exist
+     [Documentation]  Verify that there is no BMC dump at dump URI.
+
+     # Verify no dump exists.
+     ${dump_entries}=  Get Redfish BMC Dump Log Entries
+     Should Be Equal As Integers  0  ${dump_entries['Members@odata.count']}
+
+
+Redfish BMC Dump Should Exist
+    [Documentation]  Check if BMC dump is generated.
+
+    ${dump_entries}=  Get Redfish BMC Dump Log Entries
+    Should Be True   ${dump_entries['Members@odata.count']} >= 1  msg=No BMC dump generated.
 
 
 Delete All BMC Dump
@@ -245,7 +277,7 @@ Initiate BMC Dump Using Redfish And Return Task Id
 
      ${payload}=  Create Dictionary  DiagnosticDataType=Manager
      ${resp}=  Redfish.Post
-     ...  /redfish/v1/Managers/bmc/LogServices/Dump/Actions/LogService.CollectDiagnosticData
+     ...  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Actions/LogService.CollectDiagnosticData
      ...  body=${payload}  valid_status_codes=[${HTTP_ACCEPTED}]
 
      # Example of response from above Redfish POST request.
@@ -259,9 +291,17 @@ Initiate BMC Dump Using Redfish And Return Task Id
 
 Create User Initiated BMC Dump Via Redfish
     [Documentation]  Generate user initiated BMC dump via Redfish and return the dump id number (e.g., "5").
+    [Arguments]  ${skip_dump_completion}=0
+
+    # Description of Argument(s):
+    # skip_dump_completion          If skip_dump_completion is set to 0, this
+    #                               keyword will waiting for BMC dump to
+    #                               complete and returns the dump id.
+    #                               Otherwise, the keyword is skipped after
+    #                               initiating BMC dump and returns dump task id.
 
     ${payload}=  Create Dictionary  DiagnosticDataType=Manager
-    ${resp}=  Redfish.Post  /redfish/v1/Managers/bmc/LogServices/Dump/Actions/LogService.CollectDiagnosticData
+    ${resp}=  Redfish.Post  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Actions/LogService.CollectDiagnosticData
     ...  body=${payload}  valid_status_codes=[${HTTP_ACCEPTED}]
 
     # Example of response from above Redfish POST request.
@@ -271,6 +311,7 @@ Create User Initiated BMC Dump Via Redfish
     # "TaskState": "Running",
     # "TaskStatus": "OK"
 
+    Run Keyword If  ${skip_dump_completion} != 0  Return From Keyword  ${resp.dict['Id']}
     Wait Until Keyword Succeeds  5 min  15 sec  Check Task Completion  ${resp.dict['Id']}
     ${task_id}=  Set Variable  ${resp.dict['Id']}
 
@@ -284,11 +325,11 @@ Create User Initiated BMC Dump Via Redfish
     #      "Connection: Keep-Alive",
     #      "Accept: */*",
     #      "Content-Length: 33",
-    #      "Location: /redfish/v1/Managers/bmc/LogServices/Dump/Entries/2"]
+    #      "Location: /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries/2"]
     #    ],
     #    "HttpOperation": "POST",
     #    "JsonBody": "{\"DiagnosticDataType\":\"Manager\"}",
-    #     "TargetUri": "/redfish/v1/Managers/bmc/LogServices/Dump/Actions/LogService.CollectDiagnosticData"
+    #     "TargetUri": "/redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Actions/LogService.CollectDiagnosticData"
     # }
 
     [Return]  ${task_dict["Payload"]["HttpHeaders"][-1].split("/")[-1]}
@@ -343,12 +384,12 @@ Get Dump ID
     #      "Connection: Keep-Alive",
     #      "Accept: */*",
     #      "Content-Length: 33",
-    #      "Location: /redfish/v1/Managers/bmc/LogServices/Dump/Entries/2"]
+    #      "Location: /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries/2"]
     #    ],
     #    "HttpOperation": "POST",
     #    "JsonBody": "{\"DiagnosticDataType\":\"Manager\"}",
     #     "TargetUri":
-    # "/redfish/v1/Managers/bmc/LogServices/Dump/Actions/LogService.CollectDiagnosticData"
+    # "/redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Actions/LogService.CollectDiagnosticData"
     # }
 
     ${task_dict}=  Redfish.Get Properties  /redfish/v1/TaskService/Tasks/${task_id}
@@ -386,3 +427,82 @@ Get Dump ID And Status
     Wait Until Keyword Succeeds  10 min  15 sec  Check Task Completion  ${task_id}
     ${dump_id}=  Get Dump ID  ${task_id}
     [Return]  ${dump_id}  Completed
+
+
+Create BMC User Dump
+    [Documentation]  Generate user initiated BMC dump via Redfish and return
+    ...  the task instance Id and response object (e.g., "5").
+
+    ${payload}=  Create Dictionary  DiagnosticDataType=Manager
+    ${resp}=  Redfish.Post  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Actions/LogService.CollectDiagnosticData
+    ...  body=${payload}  valid_status_codes=[${HTTP_ACCEPTED}]
+
+    ${ip_resp}=  Evaluate  json.loads(r'''${resp.text}''')  json
+
+    Return From Keyword  ${ip_resp["Id"]}  ${resp}
+
+
+Wait For Task Completion
+    [Documentation]  Check whether the state of task instance matches any of the
+    ...  expected completion states before maximum number of retries exceeds and
+    ...  exit loop in case completion state is met.
+    [Arguments]  ${task_id}  ${expected_status}  ${retry_max_count}=300
+    ...  ${check_state}=${FALSE}
+
+    # Description of argument(s):
+    # task_id                     the task id for which completion is
+    #                             to be monitored.
+    # expected_status             the task state which is to be considered as the
+    #                             end of task life cycle.
+    # retry_max_count             the maximum number of retry count to wait for
+    #                             task to reach its completion state. Default
+    #                             value of retry_max_count is 300.
+    # check_state                 if set as TRUE, the task state will be
+    #                             monitored whether the task state value is
+    #                             valid throughout task life cycle until
+    #                             expected completion state is reached.
+    #                             Default value of check_state is FALSE.
+
+    FOR  ${retry}  IN RANGE  ${retry_max_count}
+        ${resp}=  Redfish.Get Properties  /redfish/v1/TaskService/Tasks/${task_id}
+        ${current_task_state}=  Set Variable  ${resp["TaskState"]}
+        Rprint Vars  current_task_state
+
+        Run Keyword If  ${check_state} == ${TRUE}  Should Be True
+        ...  '${resp["TaskState"]}' in ${allowed_task_state}
+        ...  msg=Verify task state is valid
+
+        Exit For Loop If
+        ...  '${resp["TaskState"]}' in ${expected_status}
+
+        Sleep  5s
+    END
+
+Get Dump Status In BMC
+    [Documentation]  Get dump status from BMC using busctl method.
+    [Arguments]  ${dump_uri}
+
+    # Description of argument(s):
+    # dump_uri   Dump URI E.g: /xyz/openbmc_project/dump/bmc/entry/7.
+
+    ${cmd}=  Catenate  busctl get-property xyz.openbmc_project.Dump.Manager
+    ...  ${dump_uri} xyz.openbmc_project.Common.Progress Status
+
+    ${stdout}  ${stderr}  ${rc}=  BMC Execute Command  ${cmd}
+    Log  ${stdout}
+    # Example output:
+    # s "xyz.openbmc_project.Common.Progress.OperationStatus.Completed".
+
+    ${status}=  Set Variable  ${stdout.split('.')[-1].strip('"')}
+    [Return]  ${status}
+
+Verify Dump Status In BMC
+    [Documentation]  Verify Dump Status in BMC.
+    [Arguments]  ${dump_uri}  ${expected_dump_status}
+
+    # Description of argument(s):
+    # dump_uri              Dump URI E.g: /xyz/openbmc_project/dump/bmc/entry/7.
+    # expected_dump_status  Expected Dump Status (Completed or Failed etc).
+
+    ${dump_status}=  Get Dump Status In BMC  ${dump_uri}
+    Should Be Equal  ${dump_status}  ${expected_dump_status}

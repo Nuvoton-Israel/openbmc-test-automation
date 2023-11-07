@@ -1,19 +1,16 @@
 *** Settings ***
 Documentation    Test Redfish LDAP user configuration.
 Library          ../../lib/gen_robot_valid.py
-Resource         ../../lib/resource.robot
 Resource         ../../lib/bmc_redfish_resource.robot
-Resource         ../../lib/openbmc_ffdc.robot
 Resource         ../../lib/utils.robot
-Library          ../../lib/gen_robot_valid.py
+Resource         ../../lib/openbmc_ffdc.robot
 Resource         ../../lib/bmc_network_utils.robot
 Resource         ../../lib/bmc_ldap_utils.robot
 
 Suite Setup      Suite Setup Execution
 Suite Teardown   LDAP Suite Teardown Execution
 Test Teardown    Run Keywords  Redfish.Login  AND  FFDC On Test Case Fail
-
-Force Tags       LDAP_Test
+Force Tags       Ldap_Configuration
 
 *** Variables ***
 ${old_ldap_privilege}   Administrator
@@ -37,10 +34,11 @@ Verify LDAP Configuration Created
     Redfish.Logout
 
 
-Verify LDAP Service Disable
+Verify Redfish LDAP Service Disable
     [Documentation]  Verify that LDAP is disabled and that LDAP user cannot
     ...  login.
-    [Tags]  Verify_LDAP_Service_Disable
+    [Tags]  Verify_Redfish_LDAP_Service_Disable
+
     Redfish.Patch  ${REDFISH_BASE_URI}AccountService
     ...  body={'${LDAP_TYPE}': {'ServiceEnabled': ${False}}}
     Sleep  15s
@@ -318,7 +316,7 @@ Verify LDAP Login With Invalid Data
     Redfish Verify LDAP Login  ${False}
 
 
-Verify LDAP Config Creation Without BASE_DN
+Verify LDAP Config Creation Without BASE DN
     [Documentation]  Verify that LDAP login with LDAP configuration
     ...  created without BASE_DN fails.
     [Tags]  Verify_LDAP_Config_Creation_Without_BASE_DN
@@ -344,7 +342,7 @@ Verify LDAP Authentication Without Password
     Valid Value  status  [${False}]
 
 
-Verify LDAP Login With Invalid BASE_DN
+Verify LDAP Login With Invalid BASE DN
     [Documentation]  Verify that LDAP login with invalid BASE_DN and
     ...  valid LDAP user fails.
     [Tags]  Verify_LDAP_Login_With_Invalid_BASE_DN
@@ -372,7 +370,7 @@ Verify LDAP Login With Invalid BIND_DN_PASSWORD
     Redfish Verify LDAP Login  ${False}
 
 
-Verify LDAP Login With Invalid BASE_DN And Invalid BIND_DN
+Verify LDAP Login With Invalid BASE DN And Invalid BIND DN
     [Documentation]  Verify that LDAP login with invalid BASE_DN and invalid
     ...  BIND_DN and valid LDAP user fails.
     [Tags]  Verify_LDAP_Login_With_Invalid_BASE_DN_And_Invalid_BIND_DN
@@ -397,7 +395,7 @@ Verify Group Name And Group Privilege Able To Modify
     ...  Administrator  ${GROUP_NAME}
 
 
-Verify LDAP Login With Invalid BIND_DN
+Verify LDAP Login With Invalid BIND DN
     [Documentation]  Verify that LDAP login with invalid BIND_DN and
     ...  valid LDAP user fails.
     [Tags]  Verify_LDAP_Login_With_Invalid_BIND_DN
@@ -516,6 +514,32 @@ Read Network Configuration Via Different User Roles And Verify
 
     ${LDAP_TYPE}  Operator       ${GROUP_NAME}  ${HTTP_OK}
 
+Switch LDAP Type And Verify Login Fails
+    [Documentation]  Switch LDAP type and verify login fails.
+    [Tags]  Switch_LDAP_Type_And_Verify_Login_Fails
+
+    # Check Login with LDAP Type is working
+    Create LDAP Configuration
+    Redfish Verify LDAP Login
+
+    # Disable the LDAP Type from OpenLDAP to ActiveDirectory or vice-versa
+    Redfish.Patch  ${REDFISH_BASE_URI}AccountService
+    ...  body={'${LDAP_TYPE}': {'ServiceEnabled': ${False}}}
+
+    # Enable the inverse LDAP type
+    Disable Other LDAP  ${True}
+    Create LDAP Configuration  ${LDAP_TYPE_1}  ${LDAP_SERVER_URI_1}  ${LDAP_BIND_DN_1}  ${LDAP_BIND_DN_PASSWORD_1}  ${LDAP_BASE_DN_1}
+    Redfish.Logout
+    Sleep  10s
+
+    # Check if Login works via Inverse LDAP
+    Redfish.Login  ${LDAP_USER_1}  ${LDAP_USER_PASSWORD_1}
+    Redfish.Logout
+    Sleep  10s
+
+    # Login using LDAP type must fail
+    Redfish Verify LDAP Login  ${False}
+    Redfish.Logout
 
 *** Keywords ***
 
@@ -608,10 +632,12 @@ Verify Redfish Login for LDAP Userrole NoAccess
 
 Disable Other LDAP
     [Documentation]  Disable other LDAP configuration.
+    [Arguments]  ${service_state}=${False}
+
     # First disable other LDAP.
     ${inverse_ldap_type}=  Set Variable If  '${LDAP_TYPE}' == 'LDAP'  ActiveDirectory  LDAP
     Redfish.Patch  ${REDFISH_BASE_URI}AccountService
-    ...  body={'${inverse_ldap_type}': {'ServiceEnabled': ${False}}}
+    ...  body={'${inverse_ldap_type}': {'ServiceEnabled': ${service_state}}}
     Sleep  15s
 
 

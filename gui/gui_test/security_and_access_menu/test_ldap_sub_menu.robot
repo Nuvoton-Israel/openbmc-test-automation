@@ -8,11 +8,12 @@ Resource        ../../../lib/bmc_ldap_utils.robot
 Suite Setup     Suite Setup Execution
 Suite Teardown  Close Browser
 
+Force Tags      LDAP_Sub_Menu
 
 *** Variables ***
 
 ${xpath_ldap_heading}                   //h1[text()="LDAP"]
-${xpath_enable_ldap_checkbox}           //*[@data-test-id='ldap-checkbox-ldapAuthenticationEnabled']//following-sibling::label
+${xpath_enable_ldap_checkbox}           //*[@data-test-id='ldap-checkbox-ldapAuthenticationEnabled']
 ${xpath_secure_ldap_checkbox}           //*[@data-test-id='ldap-checkbox-secureLdapEnabled']
 ${xpath_service_radio_button}           //*[@data-test-id="ldap-radio-activeDirectoryEnabled"]
 ${xpath_add_role_group_button}          //button[contains(text(),'Add role group')]
@@ -73,6 +74,8 @@ Verify Existence Of All Checkboxes In LDAP Page
 Verify LDAP Configurations Editable
     [Documentation]  Verify LDAP configurations are editable.
     [Tags]  Verify_LDAP_Configurations_Editable
+    [Setup]  Redfish.Login
+    [Teardown]  Redfish.Logout
 
     Create LDAP Configuration  ${LDAP_SERVER_URI}  ${LDAP_TYPE}  ${LDAP_BIND_DN}
     ...  ${LDAP_BIND_DN_PASSWORD}  ${LDAP_BASE_DN}
@@ -194,6 +197,7 @@ Suite Setup Execution
     Click Element  ${xpath_secuity_and_accesss_menu}
     Click Element  ${xpath_ldap_sub_menu}
     Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  ldap
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30
     Wait Until Element Is Enabled  ${xpath_enable_ldap_checkbox}  timeout=10s
 
     Valid Value  LDAP_TYPE  valid_values=["ActiveDirectory", "LDAP"]
@@ -228,7 +232,7 @@ Create LDAP Configuration
     # Wait for GUI to reflect LDAP disabled status.
     Run Keywords  Refresh GUI  AND  Sleep  10s
 
-    Click Element  ${xpath_enable_ldap_checkbox}
+    Click Element At Coordinates  ${xpath_enable_ldap_checkbox}  0  0
     ${radio_buttons}=  Get WebElements  ${xpath_service_radio_button}
 
     Run Keyword If  '${ldap_service_type}' == 'LDAP'

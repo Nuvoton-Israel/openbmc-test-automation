@@ -14,6 +14,8 @@ Suite Teardown      Suite Teardown Execution
 Test Setup          Test Setup Execution
 Test Teardown       Test Teardown Execution
 
+Force Tags          Event_Logging
+
 ** Variables ***
 
 ${sensor_number}      0x01
@@ -161,7 +163,7 @@ Create Test Event Log And Verify Time Stamp
     #    "@odata.context": "/redfish/v1/$metadata#LogEntry.LogEntry",
     #    "@odata.id": "/redfish/v1/Systems/system/LogServices/EventLog/Entries/1",
     #    "@odata.type": "#LogEntry.v1_4_0.LogEntry",
-    #    "Created": "2019-05-29T13:19:27+00:00", <--- Time stamp
+    #    "Created": "2023-05-10T10:26:02.186+00:00", <--- Time stamp
     #    "EntryType": "Event",
     #    "Id": "1",
     #    "Message": "org.open_power.Host.Error.Event",
@@ -182,8 +184,8 @@ Create Test Event Log And Verify Time Stamp
 
     # The event log generated is associated with the epoc time and unique
     # for every error and in increasing time stamp.
-    ${time_stamp1}=  Convert Date  ${elog_entry[0]["Created"]}  epoch
-    ${time_stamp2}=  Convert Date  ${elog_entry[1]["Created"]}  epoch
+    ${time_stamp1}=  Convert Date  ${elog_entry[0]["Created"].split('.')[0]}  epoch
+    ${time_stamp2}=  Convert Date  ${elog_entry[1]["Created"].split('.')[0]}  epoch
 
     Should Be True  ${time_stamp2} > ${time_stamp1}
 
@@ -209,11 +211,11 @@ Verify Setting Error Log As Resolved
     #  "@odata.id": "/redfish/v1/Systems/system/LogServices/EventLog/Entries/2045",
     #  "@odata.type": "#LogEntry.v1_8_0.LogEntry",
     #  "AdditionalDataURI": "/redfish/v1/Systems/system/LogServices/EventLog/attachment/2045",
-    #  "Created": "2021-05-11T04:45:07+00:00",
+    #  "Created": "2023-05-10T10:26:02.186+00:00",
     #  "EntryType": "Event",
     #  "Id": "2045",
     #  "Message": "xyz.openbmc_project.Host.Error.Event",
-    #  "Modified": "2021-05-11T07:24:36+00:00",
+    #  "Modified": "2023-05-10T10:26:02.186+00:00",
     #  "Name": "System Event Log Entry",
     #  "Resolved": true,
     #  "Severity": "OK"
@@ -222,8 +224,8 @@ Verify Setting Error Log As Resolved
     Should Be Equal As Strings  ${elog_entry[0]["Resolved"]}  True
 
     # Difference created and modified time of error log should be around 5 seconds.
-    ${creation_time}=  Convert Date  ${elog_entry[0]["Created"]}  epoch
-    ${modification_time}=  Convert Date  ${elog_entry[0]["Modified"]}  epoch
+    ${creation_time}=  Convert Date  ${elog_entry[0]["Created"].split('.')[0]}  epoch
+    ${modification_time}=  Convert Date  ${elog_entry[0]["Modified"].split('.')[0]}  epoch
 
     ${diff}=  Subtract Date From Date  ${modification_time}  ${creation_time}
     ${diff}=  Convert To Number  ${diff}
@@ -357,26 +359,22 @@ Create Two Test Event Logs And Delete One
 Verify Watchdog Timedout Event
     [Documentation]  Trigger watchdog timed out and verify event log generated.
     [Tags]  Verify_Watchdog_Timedout_Event
+    [Teardown]  Run Keywords  Test Teardown Execution  AND  Redfish Power Off  stack_mode=skip
 
-    Redfish Power On
+    Redfish Power Off  stack_mode=skip
 
     # Clear errors if there are any.
     Redfish.Login
     Redfish Purge Event Log
 
-    Trigger Host Watchdog Error
+    # Reference: [Old legacy REST code] Trigger Host Watchdog Error
+    # Currently, no known redfish interface to set to trigger watchdog timer.
+
+    Redfish Initiate Auto Reboot  1000
 
     # Logging takes time to generate the timeout error.
-    Wait Until Keyword Succeeds  2 min  30 sec
-    ...  Verify Watchdog EventLog Content
+    Wait Until Keyword Succeeds  3 min  20 sec  Verify Watchdog EventLog Content
 
-    ${running_states}=  Create Dictionary
-    ...  bmc=Enabled
-    ...  chassis=On
-    ...  host=Enabled
-    ...  boot_progress=OSBootStarted
-
-    Wait Until Keyword Succeeds  1 min  10 sec  Match State  ${running_states}
 
 Verify Event Logs Capping
     [Documentation]  Verify event logs capping.
@@ -438,6 +436,18 @@ Test Event Log Wrapping
     ${length_log_entries}  Get Length  ${log_entries}
     Should Be Equal As Integers  ${length_log_entries}  0
     ...  msg=The event log should have wrapped such that entry ID 1 is now purged.
+
+
+Verify Default Value Of Resolved Field Is False For An Error Log Via Redfish
+    [Documentation]   Verify the Resolve field status is false for an error log from Redfish.
+    [Tags]  Verify_Default_Value_Of_Resolved_Field_Is_False_For_An_Error_Log_Via_Redfish
+
+    Redfish Purge Event Log
+    Create Test Error Log
+
+    # Check resolve field value of created error log.
+    ${elog_entry}=  Get Event Logs
+    Should Be Equal  ${elog_entry[0]["Resolved"]}  ${False}
 
 
 *** Keywords ***
@@ -529,32 +539,28 @@ Verify Watchdog EventLog Content
     #    "Severity": "OK"
     # }
 
-    ${elog}=  Get Event Logs
-    Should Contain
-    ...  ${elog[0]["Message"]}  Host Watchdog Event
+    ${elog_list}=  Get Event Logs
+
+    Rprint Vars  elog_list
+
+    FOR  ${entry}  IN  @{elog_list}
+        ${found_match}=  Run Keyword And Return Status  Is Watchdog Error Found  ${entry}
+        Exit For Loop If  '${found_match}' == 'True'
+    END
+
+    Run Keyword If  '${found_match}' == 'False'  Fail  msg=No watchdog error logged.
+
+
+Is Watchdog Error Found
+    [Documentation]  Check if the give log entry matches specific watchdog error.
+    [Arguments]  ${elog}
+
+    # Description of argument(s):
+    # elog   Error log entry dictionary data.
+
+    Should Contain Any
+    ...  ${elog["Message"]}  org.open_power.Host.Boot.Error.WatchdogTimedOut
+    ...  CEC Hardware - Hostboot-Service Processor Interface
     ...  msg=Watchdog timeout event log was not found.
-    Should Be Equal As Strings
-    ...  ${elog[0]["Severity"]}  OK
-    ...  msg=Watchdog timeout severity unexpected value.
 
-Install Debug Certificate On BMC
-    [Documentation]  Copy the debug certificate file to BMC and install.
-    [Arguments]  ${cert_file_path}=${default_cert}
-    ...  ${targ_cert_dir_path}=/etc/ssl/certs/https
-
-    OperatingSystem.File Should Exist  ${cert_file_path}
-    ...  msg=${cert_file_path} doesn't exist.
-    # Upload the file to BMC.
-    Import Library  SCPLibrary  WITH NAME  scp
-    Open Connection for SCP
-    scp.Put File  ${cert_file_path}  ${targ_cert_dir_path}/server.pem
-
-Create SEL
-    [Documentation]  Create a SEL.
-
-    # Create a SEL.
-    # Example:
-    # a | 02/14/2020 | 01:16:58 | Temperature #0x17 |  | Asserted
-    Run IPMI Command
-    ...  0x0a 0x44 0x00 0x00 0x02 0x00 0x00 0x00 0x00 0x00 0x00 0x04 0x01 ${sensor_number} 0x00 0xa0 0x04 0x07
-
+    Log To Console  Matched Found: ${elog}

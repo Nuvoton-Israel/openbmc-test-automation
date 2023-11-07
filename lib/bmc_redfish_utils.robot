@@ -48,10 +48,10 @@ Redfish BMC Reset Operation
     #    "GracefulRestart",
     #    "ForceRestart"
     #  ],
-    #  "target": "/redfish/v1/Managers/bmc/Actions/Manager.Reset"
+    #  "target": "/redfish/v1/Managers/${MANAGER_ID}/Actions/Manager.Reset"
     # }
 
-    ${target}=  redfish_utils.Get Target Actions  /redfish/v1/Managers/bmc/  Manager.Reset
+    ${target}=  redfish_utils.Get Target Actions  /redfish/v1/Managers/${MANAGER_ID}/  Manager.Reset
     ${payload}=  Create Dictionary  ResetType=${reset_type}
     Redfish.Post  ${target}  body=&{payload}
 
@@ -113,7 +113,7 @@ Redfish Delete List Of Session
 Delete All Redfish Sessions
     [Documentation]  Delete all active redfish sessions.
 
-    ${saved_session_info}=  Get Redfish Session Info
+    ${saved_session_info}=  Redfish_Utils.Get Redfish Session Info
 
     ${resp_list}=  Redfish_Utils.Get Member List
     ...  /redfish/v1/SessionService/Sessions
@@ -134,22 +134,28 @@ Delete All Redfish Sessions
 
 
 Get Session With Client Id
-    [Documentation]  Iterate through the active sessions and return sessions populated with client id.
+    [Documentation]  Iterate through the active sessions and return sessions
+    ...              populated with Context.
     [Arguments]  ${session_list}
 
     # Description of argument(s):
     # session_list   Active session list from SessionService.
 
-    #  "Oem": {
-    #    "OpenBMC": {
-    #        "@odata.type": "#OemSession.v1_0_0.Session",
-    #        "ClientID": "MYID=Vd57f62*2811504"
-    #    }
+    # "@odata.type": "#Session.v1_5_0.Session",
+    # "ClientOriginIPAddress": "xx.xx.xx.xx",
+    # "Context": "MYID-01"
 
     ${client_id_sessions}=  Create List
     FOR  ${session}  IN  @{session_list}
         ${resp}=  Redfish.Get  ${session}   valid_status_codes=[200,404]
-        Run Keyword If  '${resp.dict["Oem"]["OpenBMC"]["ClientID"]}' != '${EMPTY}'
+        # This prevents dictionary KeyError exception when the Context
+        # attribute is not populated in generic session response.
+        ${context_var}=  Get Variable Value  ${resp.dict["Context"]}  ${EMPTY}
+        # Handle backward compatibility for OEM.
+        ${oem_var}=  Get Variable Value  ${resp.dict["Oem"]["OpenBMC"]["ClientID"]}  ${EMPTY}
+        Run Keyword If  '${context_var}' != '${EMPTY}'
+        ...    Append To List  ${client_id_sessions}  ${session}
+        Run Keyword If  '${oem_var}' != '${EMPTY}'
         ...    Append To List  ${client_id_sessions}  ${session}
     END
 
@@ -321,13 +327,44 @@ Expire And Update New Password Via Redfish
 
 Verify User Password Expired Using Redfish
     [Documentation]  Checking whether user password expired or not using redfish.
+    [Arguments]  ${username}  ${password}  ${expected_result}=${True}
 
     # Description of argument(s):
     # username        The username to be used to login to the BMC.
     # password        The password to be used to login to the BMC.
 
-    [Arguments]  ${username}  ${password}  ${expected_result}=${True}
     Redfish.Login  ${username}  ${password}
     ${resp}=  Redfish.Get  /redfish/v1/AccountService/Accounts/${username}
     Should Be Equal  ${resp.dict["PasswordChangeRequired"]}  ${expected_result}
 
+
+Is BMC LastResetTime Changed
+    [Documentation]  Return fail if BMC last reset time is not changed.
+    [Arguments]  ${reset_time}
+
+    # Description of argument(s):
+    # reset_time  Last BMC reset time.
+
+    ${last_reset_time}=  Get BMC Last Reset Time
+    Should Not Be Equal  ${last_reset_time}  ${reset_time}
+
+
+Redfish BMC Reboot
+    [Documentation]  Use Redfish API reboot BMC and wait for BMC ready.
+
+    #  Get BMC last reset time for compare
+    ${last_reset_time}=  Get BMC Last Reset Time
+
+    # Reboot BMC by Redfish API
+    Redfish BMC Reset Operation
+
+    # Wait for BMC real reboot and Redfish API ready
+    Wait Until Keyword Succeeds  3 min  10 sec  Is BMC LastResetTime Changed  ${last_reset_time}
+
+
+Get BMC Last Reset Time
+    [Documentation]  Return BMC LastResetTime.
+
+    ${last_reset_time}=  Redfish.Get Attribute  /redfish/v1/Managers/${MANAGER_ID}  LastResetTime
+
+    [Return]  ${last_reset_time}

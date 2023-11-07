@@ -120,31 +120,33 @@ Verify BMC System Model
 Wait For Host To Ping
     [Documentation]  Wait for the given host to ping.
     [Arguments]  ${host}  ${timeout}=${OPENBMC_REBOOT_TIMEOUT}min
-    ...          ${interval}=5 sec
+    ...          ${interval}=5 sec  ${expected_rc}=${0}
 
     # Description of argument(s):
-    # host      The host name or IP of the host to ping.
-    # timeout   The amount of time after which ping attempts cease.
-    #           This should be expressed in Robot Framework's time format
-    #           (e.g. "10 seconds").
-    # interval  The amount of time in between attempts to ping.
-    #           This should be expressed in Robot Framework's time format
-    #           (e.g. "5 seconds").
+    # host           The host name or IP of the host to ping.
+    # timeout        The amount of time after which ping attempts cease.
+    #                This should be expressed in Robot Framework's time format
+    #                (e.g. "10 seconds").
+    # interval       The amount of time in between attempts to ping.
+    #                This should be expressed in Robot Framework's time format
+    #                (e.g. "5 seconds").
+    # expected_rc    Expected return code of ping command.
 
-    Wait Until Keyword Succeeds  ${timeout}  ${interval}  Ping Host  ${host}
+    Wait Until Keyword Succeeds  ${timeout}  ${interval}  Ping Host  ${host}  ${expected_rc}
 
 
 Ping Host
     [Documentation]  Ping the given host.
-    [Arguments]     ${host}
+    [Arguments]     ${host}  ${expected_rc}=${0}
 
     # Description of argument(s):
-    # host      The host name or IP of the host to ping.
+    # host           The host name or IP of the host to ping.
+    # expected_rc    Expected return code of ping command.
 
     Should Not Be Empty    ${host}   msg=No host provided
-    ${RC}   ${output}=     Run and return RC and Output    ping -c 4 ${host}
-    Log     RC: ${RC}\nOutput:\n${output}
-    Should be equal     ${RC}   ${0}
+    ${rc}   ${output}=     Run and return RC and Output    ping -c 4 ${host}
+    Log     RC: ${rc}\nOutput:\n${output}
+    Should be equal     ${rc}   ${expected_rc}
 
 
 Check OS
@@ -345,7 +347,7 @@ Stop SOL Console Logging
     ...          ${targ_file_path}=${EXECDIR}${/}logs${/}
     ...          ${return_data}=${1}
 
-    # If there are muliple system console processes, they will all be stopped.
+    # If there are multiple system console processes, they will all be stopped.
     # If there is no existing log file this keyword will return an error
     # message to that effect (and write that message to targ_file_path, if
     # specified).
@@ -863,7 +865,7 @@ GET BMC PNOR Version
 Redfish Get BMC Version
     [Documentation]  Get BMC version via Redfish.
 
-    ${output}=  Redfish.Get Attribute  ${REDFISH_BASE_URI}Managers/bmc  FirmwareVersion
+    ${output}=  Redfish.Get Attribute  ${REDFISH_BASE_URI}Managers/${MANAGER_ID}  FirmwareVersion
     [Return]  ${output}
 
 Redfish Get Host Version
@@ -988,3 +990,36 @@ Is BMC Unpingable
     ${RC}  ${output}=  Run and return RC and Output  ping -c 4 ${OPENBMC_HOST}
     Log  RC: ${RC}\nOutput:\n${output}
     Should be equal  ${RC}  ${1}
+
+
+Is Host Unpingable
+    [Documentation]  Check if Given IP is unpingable.
+    [Arguments]  ${ip}
+
+    # Description of argument(s):
+    # ip           HostOS IP address (e.g. "10.7.7.7").
+
+    ${RC}  ${output}=  Run and return RC and Output  ping -c 4 ${ip}
+    Log  RC: ${RC}\nOutput:\n${output}
+    Should be equal  ${RC}  ${1}
+
+
+Redfish BMC Match States
+    [Documentation]  Verify the BMC match state.
+    [Arguments]  ${match_state}
+
+    # Description of argument(s):
+    # match_state    Match the state of BMC.
+
+    ${bmc_state}=  Redfish Get BMC State
+    Should Be Equal As Strings  ${match_state}  ${bmc_state}
+
+
+Kernel Panic BMC Reset Operation
+    [Documentation]  Create kernel panic to reset BMC.
+
+    ${kernel_panic_cmd_file}=  Set Variable  /bin/sh -c "echo c > /proc/sysrq-trigger"
+    ${status}=  Run Keyword And Return Status  BMC Execute Command  ${kernel_panic_cmd_file}  time_out=20
+
+    [Return]  ${status}
+

@@ -22,7 +22,7 @@ Get Software Functional State
 
     ${sw_functional}=  Run Keyword If
     ...   '${image_info["Description"]}' == 'BMC image' or '${image_info["Description"]}' == 'BMC update'
-    ...    Redfish.Get Attribute  /redfish/v1/Managers/bmc  FirmwareVersion
+    ...    Redfish.Get Attribute  /redfish/v1/Managers/${MANAGER_ID}  FirmwareVersion
     ...  ELSE
     ...    Redfish.Get Attribute  /redfish/v1/Systems/system  BiosVersion
 
@@ -53,7 +53,7 @@ Find Active Software Image
     # "ActiveSoftwareImage": {
     #         "@odata.id": "/redfish/v1/UpdateService/FirmwareInventory/5ca9fec0"
     #     },
-    ${active_sw_img}=  Redfish.Get Attribute  /redfish/v1/Managers/bmc  Links
+    ${active_sw_img}=  Redfish.Get Attribute  /redfish/v1/Managers/${MANAGER_ID}  Links
 
     ${active_id}=  Set Variable  ${active_sw_img["ActiveSoftwareImage"]["@odata.id"].split("/")[-1]}
 
@@ -202,12 +202,27 @@ Get Non Functional Firmware List
     [Return]  ${list_inv}
 
 
+Get Redfish Update Service URI
+    [Documentation]  Get Redfish firmware update URI.
+
+    ${update_url}=  Redfish.Get Attribute  ${REDFISH_BASE_URI}UpdateService  HttpPushUri
+
+    Log To Console  Firmware update URI: ${update_url}
+
+    [Return]  ${update_url}
+
+
 Redfish Upload Image And Check Progress State
     [Documentation]  Code update with ApplyTime.
     [Arguments]  ${image_file_path}
 
     Log To Console   Start uploading image to BMC.
-    Redfish Upload Image  ${REDFISH_BASE_URI}UpdateService  ${image_file_path}
+
+    # URI : /redfish/v1/UpdateService
+    # "HttpPushUri": "/redfish/v1/UpdateService/update",
+
+    ${redfish_update_uri}=  Get Redfish Update Service URI
+    Redfish Upload Image  ${redfish_update_uri}  ${image_file_path}
     Log To Console   Completed image upload to BMC.
 
     ${image_id}=  Get Latest Image ID
@@ -318,7 +333,7 @@ Switch Backup Firmware Image To Functional
    ...  Set Variable  /redfish/v1/UpdateService/FirmwareInventory/${nonfunctional_sw_inv['image_id']}
 
    # Below URI, change to backup image and reset the BMC.
-   Redfish.Patch  /redfish/v1/Managers/bmc
+   Redfish.Patch  /redfish/v1/Managers/${MANAGER_ID}
    ...  body={'Links': {'ActiveSoftwareImage': {'@odata.id': '${firmware_inv_path}'}}}
 
 
@@ -359,6 +374,26 @@ Create Initiated Task State Dict
     Set To Dictionary  ${task_inv}  TaskIdURI  ${task_obj['@odata.id']}
     Set To Dictionary  ${task_inv}  TaskState  ${task_obj['TaskState']}
     Set To Dictionary  ${task_inv}  TaskStatus  ${task_obj['TaskStatus']}
+
+    [Return]  ${task_inv}
+
+
+Get Task Inventory
+    [Documentation]  Return task inventory.
+    [Arguments]  ${task_info}
+
+    # Description of argument(s):
+    # task_info    Task information.
+
+    # Task information.
+    # @odata.id: /redfish/v1/TaskService/Tasks/1
+    # Id: 1
+    # TaskState: Starting
+    # TaskStatus: OK
+
+    ${task_payload}=  Redfish.Get Properties   ${task_info['@odata.id']}
+
+    ${task_inv}=  Create Initiated Task State Dict  ${task_payload}
 
     [Return]  ${task_inv}
 

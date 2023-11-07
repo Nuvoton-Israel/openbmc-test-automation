@@ -410,7 +410,7 @@ IPMI Create User
 
     ${ipmi_cmd}=  Catenate  user set name ${userid} ${username}
     ${resp}=  Run IPMI Standard Command  ${ipmi_cmd}
-    ${user_info}=  Get User Info  ${userid}
+    ${user_info}=  Get User Info  ${userid}  ${CHANNEL_NUMBER}
     Should Be Equal  ${user_info['user_name']}  ${username}
 
 
@@ -422,7 +422,7 @@ Enable IPMI User And Verify
     # userid   A numeric userid (e.g. "4").
 
     Run IPMI Standard Command  user enable ${userid}
-    ${user_info}=  Get User Info  ${userid}
+    ${user_info}=  Get User Info  ${userid}  ${CHANNEL_NUMBER}
     Valid Value  user_info['enable_status']  ['enabled']
 
 
@@ -466,7 +466,7 @@ Delete All Non Root IPMI User
     [Documentation]  Delete all non-root IPMI user.
 
     # Get complete list of user info records.
-    ${user_info}=  Get User Info  ${EMPTY}
+    ${user_info}=  Get User Info  ${EMPTY}  ${CHANNEL_NUMBER}
     # Remove header record.
     ${user_info}=  Filter Struct  ${user_info}  [('user_name', None)]  invert=1
     ${non_empty_user_info}=  Filter Struct  ${user_info}  [('user_name', '')]  invert=1
@@ -494,8 +494,11 @@ Create SEL
     #                              obtained from Sensor ID field in - ipmitool sdr get "sensor_name".
     #                              Example: Sensor ID : SENSOR_1 (0xHH), here 0xHH is sensor number.
 
-    ${resp}=  Run IPMI Command
-    ...  ${IPMI_RAW_CMD['SEL_entry']['Create_SEL'][0]} 0x${sensor_type} 0x${sensor_number} ${IPMI_RAW_CMD['SEL_entry']['Create_SEL'][1]}
+    ${cmd}=  Catenate  ${IPMI_RAW_CMD['SEL_entry']['Create_SEL'][0]} 0x${GEN_ID_BYTE_1} 0x${GEN_ID_BYTE_2}
+    ...  ${IPMI_RAW_CMD['SEL_entry']['Create_SEL'][1]} 0x${sensor_type} 0x${sensor_number}
+    ...  ${IPMI_RAW_CMD['SEL_entry']['Create_SEL'][2]}
+
+    ${resp}=  Run IPMI Command  ${cmd}
 
     Should Not Contain  ${resp}  00 00  msg=SEL not created.
 
@@ -545,7 +548,7 @@ Fetch Sensor Details From SDR
     [Return]  ${setting_status}
 
 
-Get Data And Byte From SDR Sensor
+Get Bytes From SDR Sensor
     [Documentation]  Fetch the Field Data and hexadecimal values from given details.
     [Arguments]  ${sensor_detail}
 
@@ -555,12 +558,10 @@ Get Data And Byte From SDR Sensor
     #                          ${sensor_detail} will be "Sensor ID : SENSOR_1 (0xHH)"
 
     ${sensor_detail}=  Split String  ${sensor_detail}  (0x
-    ${field_data}=  Set Variable  ${sensor_detail[0]}
-    ${field_data}=  Remove Whitespace  ${field_data}
     ${sensor_hex}=  Replace String  ${sensor_detail[1]}  )  ${EMPTY}
     ${sensor_hex}=  Zfill Data  ${sensor_hex}  2
 
-    [Return]  ${field_data}  ${sensor_hex}
+    [Return]  ${sensor_hex}
 
 
 Get Current Date from BMC

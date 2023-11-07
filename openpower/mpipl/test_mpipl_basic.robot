@@ -16,6 +16,8 @@ Test Setup       Test Setup Execution
 Test Teardown    Test Teardown Execution
 Suite Teardown   Suite Teardown Execution
 
+Force Tags       MPIPL_Basic
+
 *** Variables ***
 
 # By default 1 iteration, user can key in nth number of iteration to control
@@ -33,7 +35,7 @@ Trigger User Tool Initiated MPIPL
     FOR  ${count}  IN RANGE  0  ${MPIPL_LOOP_COUNT}
         Log To Console   MPIPL LOOP_COUNT:${count} execution.
         Tool Initd MP Reboot
-        Required Dumps Should Exist
+        Wait Until Keyword Succeeds  5 min  10 sec  Required Dumps Should Exist
     END
 
 
@@ -45,7 +47,7 @@ Trigger User Initiated MPIPL Using Redfish
     FOR  ${count}  IN RANGE  0  ${MPIPL_LOOP_COUNT}
         Log To Console   MPIPL LOOP_COUNT:${count} execution.
         Redfish Initiated MPIPL
-        Required Dumps Should Exist
+        Wait Until Keyword Succeeds  5 min  10 sec  Required Dumps Should Exist
     END
 
 
@@ -114,17 +116,17 @@ Required Dumps Should Exist
     [Documentation]  Check for BMC and system dump.
 
     #   {
-    #       "@odata.id": "/redfish/v1/Managers/bmc/LogServices/Dump/Entries/4",
+    #       "@odata.id": "/redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries/4",
     #       "@odata.type": "#LogEntry.v1_8_0.LogEntry",
     #       "AdditionalDataSizeBytes": 914254,
-    #       "AdditionalDataURI": "/redfish/v1/Managers/bmc/LogServices/Dump/Entries/4/attachment",
+    #       "AdditionalDataURI": "/redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries/4/attachment",
     #       "Created": "2022-07-22T03:36:23+00:00",
     #       "DiagnosticDataType": "Manager",
     #       "EntryType": "Event",
     #       "Id": "4",
     #       "Name": "BMC Dump Entry"
     #   }
-    ${bmc_dump}=  Redfish.Get Properties  /redfish/v1/Managers/bmc/LogServices/Dump/Entries
+    ${bmc_dump}=  Redfish.Get Properties  /redfish/v1/Managers/${MANAGER_ID}/LogServices/Dump/Entries
     Log To Console  BMC dumps generated: ${bmc_dump['Members@odata.count']}
     Should Be True  ${bmc_dump['Members@odata.count']} >= 1  msg=No BMC dump generated.
 
@@ -144,3 +146,12 @@ Required Dumps Should Exist
     ${sys_dump}=  Redfish.Get Properties  /redfish/v1/Systems/system/LogServices/Dump/Entries
     Log To Console  System dump generated: ${sys_dump['Members@odata.count']}
     Should Be True  ${sys_dump['Members@odata.count']} == 1  msg=No system dump generated.
+
+
+Clear All Subscriptions
+    [Documentation]  Delete all subscriptions.
+
+    ${subscriptions}=  Redfish.Get Attribute  /redfish/v1/EventService/Subscriptions  Members
+    FOR  ${subscription}  IN  @{subscriptions}
+        Redfish.Delete  ${subscription['@odata.id']}
+    END

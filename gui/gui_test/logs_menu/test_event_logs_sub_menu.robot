@@ -4,10 +4,12 @@ Documentation  Test OpenBMC GUI "Event logs" sub-menu of "Logs" menu.
 
 Resource        ../../lib/gui_resource.robot
 Resource        ../../../lib/logging_utils.robot
+Variables       ../../../data/pel_variables.py
 
 Suite Setup     Suite Setup Execution
 Suite Teardown  Suite Teardown Execution
 
+Force Tags      Event_Logs_Sub_Menu
 
 *** Variables ***
 ${xpath_event_logs_heading}       //h1[text()="Event logs"]
@@ -15,7 +17,6 @@ ${xpath_filter_event}             //button[contains(text(),"Filter")]
 ${xpath_event_severity_ok}        //*[@data-test-id="tableFilter-checkbox-OK"]
 ${xpath_event_severity_warning}   //*[@data-test-id="tableFilter-checkbox-Warning"]
 ${xpath_event_severity_critical}  //*[@data-test-id="tableFilter-checkbox-Critical"]
-${xpath_event_search}             //input[@placeholder="Search logs"]
 ${xpath_event_from_date}          //*[@id="input-from-date"]
 ${xpath_event_to_date}            //*[@id="input-to-date"]
 ${xpath_select_all_events}        //*[@data-test-id="eventLogs-checkbox-selectAll"]
@@ -23,9 +24,18 @@ ${xpath_event_action_delete}      //*[@data-test-id="table-button-deleteSelected
 ${xpath_event_action_export}      //*[contains(text(),"Export")]
 ${xpath_event_action_cancel}      //button[contains(text(),"Cancel")]
 ${xpath_delete_first_row}         //*[@data-test-id="eventLogs-button-deleteRow-0"][2]
-${xpath_confirm_delete}           //button[@class="btn btn-primary"]
+${xpath_confirm_delete}           //button[text()="Delete"]
 ${xpath_event_status_resolved}    //*[@data-test-id="tableFilter-checkbox-Resolved"]
 ${xpath_event_status_unresolved}  //*[@data-test-id="tableFilter-checkbox-Unresolved"]
+${xpath_event_action_download}    //button[text()[normalize-space()='Download']]
+${xpath_success_message}          //*[contains(text(),"Success")]
+${xpath_resolved_button}          //button[contains(text(),"Resolve")]
+${xpath_unresolved_button}        //button[contains(text(),"Unresolve")]
+${xpath_filter_clearall_button}   //button[contains(text(),"Clear all")]
+${xpath_clear_search}             //button[@title="Clear search input"]
+${xpath_event_log_resolve}        //*[@name="switch"]
+${xpath_event_logs_resolve}       //button[contains(text(),'Resolve')]
+${xpath_event_log_data}           //td[contains(text(),'Critical')]/following-sibling::td[3]
 
 *** Test Cases ***
 
@@ -39,10 +49,10 @@ Verify Navigation To Event Logs Page
 Verify Existence Of All Buttons In Event Logs Page
     [Documentation]  Verify existence of all buttons in Event Logs page.
     [Tags]  Verify_Existence_Of_All_Buttons_In_Event_Logs_Page
-    [Teardown]  Click Element  ${xpath_filter_event}
+    [Setup]  Click Element  ${xpath_filter_event}
+    [Teardown]  Click Button  ${xpath_filter_clearall_button}
 
     # Types of event severity: OK, Warning, Critical.
-    Click Element  ${xpath_filter_event}
     Page Should Contain Element  ${xpath_event_severity_ok}  limit=1
     Page Should Contain Element  ${xpath_event_severity_warning}  limit=1
     Page Should Contain Element  ${xpath_event_severity_critical}  limit=1
@@ -50,6 +60,7 @@ Verify Existence Of All Buttons In Event Logs Page
     # Types of event status: Resolved, Unresolved.
     Page Should Contain Element  ${xpath_event_status_resolved}  limit=1
     Page Should Contain Element  ${xpath_event_status_unresolved}  limit=1
+
 
 Verify Existence Of All Input Boxes In Event Logs Page
     [Documentation]  Verify existence of all input boxes in Event Logs page.
@@ -69,12 +80,13 @@ Select Single Error Log And Delete
 
     Create Error Logs  ${2}
     ${number_of_events_before}=  Get Number Of Event Logs
-    Click Element At Coordinates  ${xpath_delete_first_row}  0  0
+    Click Element  ${xpath_delete_first_row}
     Wait Until Page Contains Element  ${xpath_confirm_delete}
     Click Button  ${xpath_confirm_delete}
     ${number_of_events_after}=  Get Number Of Event Logs
     Should Be Equal  ${number_of_events_before -1}  ${number_of_events_after}
     ...  msg=Failed to delete single error log entry.
+    Wait Until Element Is Not Visible   ${xpath_success_message}  timeout=30
 
 
 Select All Error Logs And Verify Buttons
@@ -84,9 +96,11 @@ Select All Error Logs And Verify Buttons
     Create Error Logs  ${2}
     Wait Until Element Is Visible  ${xpath_delete_first_row}
     Select All Events
-    Wait Until Element Is Visible  ${xpath_event_action_delete}
-    Element Should Be Visible  ${xpath_event_action_export}
-    Element Should Be Visible  ${xpath_event_action_cancel}
+    Page Should Contain Element  ${xpath_resolved_button}
+    Page Should Contain Element  ${xpath_unresolved_button}
+    Page Should Contain Element  ${xpath_event_action_download}
+    Page Should Contain Element  ${xpath_event_action_delete}
+    Page Should Contain Element  ${xpath_event_action_cancel}
 
 
 Select And Verify Default UTC Timezone For Events
@@ -103,11 +117,11 @@ Select And Verify Default UTC Timezone For Events
 
     # Get date and time from backend.
     ${event_data}=  Get Event Logs
-    # Date format: 2020-12-07T15:18:35+00:00.
+    # Date format: 2023-05-02T04:49:29.149+00:00
     ${redfish_event_date_time}=  Set Variable  ${event_data[0]["Created"].split('T')}
 
     Page Should Contain  ${redfish_event_date_time[0]}
-    Page Should Contain  ${redfish_event_date_time[1].split('+')[0]}
+    Page Should Contain  ${redfish_event_date_time[1].split('.')[0]}
 
 
 Verify Displayed Event Details With Redfish
@@ -123,6 +137,75 @@ Verify Displayed Event Details With Redfish
     Page Should Contain  ${event_data[0]["Severity"]}
     Page Should Contain  ${event_data[0]["EntryType"]}
     Page Should Contain  ${event_data[0]["Message"]}
+
+
+Verify Existence Of All Fields In Event Logs Page
+    [Documentation]  Verify existence of all required fields in Event Logs page.
+    [Tags]  Verify_Existence_Of_All_Fields_In_Event_Logs_Page
+    [Template]  Page Should Contain
+
+    #Expected parameters
+    ID
+    Severity
+    Date
+    Description
+    Status
+
+
+Verify Invalid Content Search Logs
+    [Documentation]  Input invalid PEL ID in the search log  and verify error message.
+    [Tags]  Verify_Invalid_Content_Search_Logs
+
+    Input Text  ${xpath_event_search}  AG806993
+    Page Should Contain  No items match the search query
+    Click Button  ${xpath_clear_search}
+
+
+Verify Resolving Single Error Log In GUI
+    [Documentation]   Verify that error log can be resolved via GUI
+    ...               and the resolution is reflected in Redfish.
+    [Tags]  Verify_Resolving_Single_Error_Log_In_GUI
+    [Setup]  Run Keywords  Redfish.Login  AND  Redfish Purge Event Log
+
+    Create Error Logs  ${1}
+    Refresh GUI
+
+    # Mark single event log as resolved.
+    Click Element At Coordinates  ${xpath_event_log_resolve}  0  0
+    # Given the time to get the notification.
+    Wait Until Page Contains  Successfully resolved 1 log  timeout=10
+    Wait Until Page Does Not Contain Element  Success
+    # Verify the Redfish response after event log mark as resolved.
+    Get And Verify Status Of Resolved Field In Event Logs  ${True}
+
+
+Verify Resolving Multiple Error Logs In GUI
+    [Documentation]  Verify that error logs can be resolved via GUI
+    ...               and the resolution is reflected in Redfish.
+    [Tags]  Verify_Resolving_Multiple_Error_Logs_In_GUI
+    [Setup]  Redfish Purge Event Log
+
+    Create Error Logs  ${3}
+    Refresh GUI
+    Select All Events
+
+    Click Element  ${xpath_event_logs_resolve}
+    Page Should Contain  Successfully resolved 3 logs.
+    Wait Until Page Does Not Contain Element  Success
+    # Verify the event logs status from Redfish after mark as resolved.
+    Get And Verify Status Of Resolved Field In Event Logs  ${True}
+
+
+Verify Default Value Of Resolved Field In Error Log
+    [Documentation]   Verify that error log unresolved status from GUI
+    [Tags]  Verify_Default_Value_Of_Resolved_Field_In_Error_Log
+
+    Redfish Purge Event Log
+    Create Error Logs  ${1}
+    Refresh GUI
+
+    # Verify default value of resolved field from GUI.
+    Element Should Contain  ${xpath_event_log_data}  Unresolved
 
 
 *** Keywords ***
@@ -159,7 +242,22 @@ Create Error Logs
         Generate Test Error Log
     END
 
+
 Select All Events
     [Documentation]  Select all error logs.
 
     Click Element At Coordinates  ${xpath_select_all_events}  0  0
+
+
+Get And Verify Status Of Resolved Field In Event Logs
+    [Documentation]  Get event log entry and verify resolved attribute value.
+    [Arguments]  ${expected_resolved_status}
+
+    # Description of argument(s):
+    # expected_resolved_status    expected status of resolved field in error logs.
+
+    ${elog_entry}=  Get Event Logs
+
+    FOR  ${elog}  IN  @{elog_entry}
+        Should Be Equal  ${elog["Resolved"]}   ${expected_resolved_status}
+    END

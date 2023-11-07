@@ -19,6 +19,9 @@ Resource                 ../../lib/logging_utils.robot
 Resource                 ../../lib/redfish_code_update_utils.robot
 Resource                 ../../lib/utils.robot
 Resource                 ../../lib/bmc_redfish_utils.robot
+Resource                 ../../lib/external_intf/management_console_utils.robot
+Resource                 ../../lib/bmc_network_utils.robot
+Resource                 ../../lib/certificate_utils.robot
 Library                  ../../lib/gen_robot_valid.py
 Library                  ../../lib/tftp_update_utils.py
 Library                  ../../lib/gen_robot_keyword.py
@@ -28,12 +31,14 @@ Suite Teardown           Suite Teardown Execution
 Test Setup               Printn
 Test Teardown            FFDC On Test Case Fail
 
-Force Tags               BMC_Code_Update
+Force Tags               Redfish_Bmc_Code_Update
 
 *** Variables ***
 
-@{ADMIN}          admin_user  TestPwd123
-&{USERS}          Administrator=${ADMIN}
+@{ADMIN}                 admin_user  TestPwd123
+&{USERS}                 Administrator=${ADMIN}
+${LOOP_COUNT}            ${2}
+@{HOSTNAME}              bmc_system01  bmc_system02  bmc_system03  bmc_system04  bmc_system05
 
 *** Test Cases ***
 Redfish Code Update With ApplyTime OnReset
@@ -54,13 +59,73 @@ Redfish Code Update With ApplyTime Immediate
     Immediate  ${IMAGE1_FILE_PATH}
 
 
+Redfish Code Update Same Firmware Multiple Times
+    [Documentation]  Multiple times update the firmware image for update service.
+    [Tags]  Redfish_Code_Update_Same_Firmware_Multiple_Times
+
+    ${temp_update_loop_count}=  Evaluate  ${LOOP_COUNT} + 1
+
+    FOR  ${count}  IN RANGE  1  ${temp_update_loop_count}
+       Print Timen  ***************************************
+       Print Timen  * The Current Loop Count is ${count} of ${LOOP_COUNT} *
+       Print Timen  ***************************************
+
+       Redfish Update Firmware  apply_time=OnReset
+    END
+
+
+
 Redfish Code Update With Multiple Firmware
     [Documentation]  Update the firmware image with ApplyTime of Immediate.
     [Tags]  Redfish_Code_Update_With_Multiple_Firmware
     [Template]  Redfish Multiple Upload Image And Check Progress State
 
     # policy   image_file_path     alternate_image_file_path
-    OnReset  ${IMAGE2_FILE_PATH}  ${IMAGE_FILE_PATH}
+    OnReset  ${IMAGE_FILE_PATH}  ${ALTERNATE_IMAGE_FILE_PATH}
+
+
+Post BMC Reset Perform Redfish Code Update
+    [Documentation]  Test to reset BMC at standby and then perform BMC firmware update and
+    ...              ensure there is not error or dump logs post update.
+    [Tags]  Post_BMC_Reset_Perform_Redfish_Code_Update
+
+    Redfish Delete All BMC Dumps
+    Redfish Purge Event Log
+
+    Redfish OBMC Reboot (off)
+
+    Redfish Update Firmware  apply_time=OnReset
+
+    Event Log Should Not Exist
+    Redfish BMC Dump Should Not Exist
+
+    Redfish Power Off
+
+
+Post BMC Reset Perform Image Switched To Backup Multiple Times
+    [Documentation]  Test to reset BMC at standby and then perform switch
+    ...              to backup image multiple times.
+    ...              Then ensure no event and dump logs exist.
+    [Tags]  Post_BMC_Reset_Perform_Image_Switched_To_Backup_Multiple_Times
+
+    Redfish Delete All BMC Dumps
+    Redfish Purge Event Log
+
+    Redfish OBMC Reboot (off)
+
+    ${temp_update_loop_count}=  Evaluate  ${LOOP_COUNT} + 1
+
+    FOR  ${count}  IN RANGE  1  ${temp_update_loop_count}
+      ${state}=  Get Pre Reboot State
+
+      # change to backup image and reset the BMC.
+      Switch Backup Firmware Image To Functional
+
+      Wait For Reboot  start_boot_seconds=${state['epoch_seconds']}
+    END
+
+    Event Log Should Not Exist
+    Redfish BMC Dump Should Not Exist
 
 
 Verify If The Modified Admin Credential Is Valid Post Image Switched To Backup
@@ -99,6 +164,19 @@ Verify If The Modified Admin Credential Is Valid Post Update
     Redfish.Login  admin_user  0penBmc123
     Redfish.Logout
 
+
+Redfish Code Update With Different Interrupted Operation
+    [Documentation]  Ensure firmware update is successful when different interrupted operation executed
+    ...              i.e. change the hostname, updating https certificate and firmware update fail
+    ...              when kernel panic.
+    [Tags]  Redfish_Code_Update_With_Different_Interrupted_Operation
+    [Template]  Verify Redfish Code Update With Different Interrupted Operation
+
+    # operation          count
+    host_name            1
+    kernel_panic         1
+    https_certificate    1
+
 *** Keywords ***
 
 Suite Setup Execution
@@ -111,41 +189,21 @@ Suite Setup Execution
     Valid File Path  IMAGE2_FILE_PATH
 
     Redfish.Login
+
     Redfish Delete All BMC Dumps
     Redfish Purge Event Log
 
+    Redfish Power Off  stack_mode=skip
 
-Redfish Update Firmware
-    [Documentation]  Update the BMC firmware via redfish interface.
-    [Arguments]  ${apply_time}  ${image_file_path}
 
-    # Description of argument(s):
-    # policy     ApplyTime allowed values (e.g. "OnReset", "Immediate").
+Get Redfish Update Service URI
+    [Documentation]  Get Redfish firmware update URI.
 
-    ${post_code_update_actions}=  Get Post Boot Action
-    ${state}=  Get Pre Reboot State
-    Rprint Vars  state
-    Set ApplyTime  policy=${apply_Time}
+    ${update_url}=  Redfish.Get Attribute  ${REDFISH_BASE_URI}UpdateService  HttpPushUri
 
-    ${task_inv_dict}=  Get Task State from File
+    Log To Console  Firmware update URI: ${update_url}
 
-    ${file_bin_data}=  OperatingSystem.Get Binary File  ${image_file_path}
-
-    Log To Console   Start uploading image to BMC.
-    Upload Image To BMC  ${REDFISH_BASE_URI}UpdateService  timeout=${600}  data=${file_bin_data}
-    Log To Console   Completed image upload to BMC.
-
-    ${task_inv}=  Check Task With Match TargetUri  /redfish/v1/UpdateService
-
-    Rprint Vars  task_inv
-
-    Wait Until Keyword Succeeds  5 min  10 sec
-    ...  Verify Task Progress State  ${task_inv}  ${task_inv_dict['TaskCompleted']}
-
-    Run Key  ${post_code_update_actions['BMC image']['${apply_time}']}
-    Redfish.Login
-    Redfish Verify BMC Version  ${image_file_path}
-    Verify Get ApplyTime  ${apply_time}
+    [Return]  ${update_url}
 
 
 Redfish Multiple Upload Image And Check Progress State
@@ -157,50 +215,202 @@ Redfish Multiple Upload Image And Check Progress State
     # IMAGE_FILE_PATH            The path to BMC image file.
     # ALTERNATE_IMAGE_FILE_PATH  The path to alternate BMC image file.
 
+
+    ${task_inv_dict}=  Get Task State from File
+
     ${post_code_update_actions}=  Get Post Boot Action
+
     Valid File Path  ALTERNATE_IMAGE_FILE_PATH
+
     ${state}=  Get Pre Reboot State
     Rprint Vars  state
 
     Set ApplyTime  policy=${apply_time}
 
-    ${image_version}=  Get Version Tar  ${IMAGE_FILE_PATH}
-    Rprint Vars  image_version
-    Redfish Upload Image  ${REDFISH_BASE_URI}UpdateService  ${IMAGE_FILE_PATH}
-    Sleep  20s
-    ${image_info}=  Get Software Inventory State By Version  ${image_version}
-    ${first_image_id}=  Get Image Id By Image Info  ${image_info}
-    Rprint Vars  first_image_id
-    Sleep  10s
+    # URI : /redfish/v1/UpdateService
+    # "HttpPushUri": "/redfish/v1/UpdateService/update",
 
-    ${image_version}=  Get Version Tar  ${ALTERNATE_IMAGE_FILE_PATH}
-    Rprint Vars  image_version
-    Redfish Upload Image  ${REDFISH_BASE_URI}UpdateService  ${ALTERNATE_IMAGE_FILE_PATH}
-    Sleep  20s
-    ${image_info}=  Get Software Inventory State By Version  ${image_version}
-    ${second_image_id}=  Get Image Id By Image Info  ${image_info}
-    Rprint Vars  second_image_id
+    ${redfish_update_uri}=  Get Redfish Update Service URI
 
-    #Check Image Update Progress State
-    #...  match_state='Updating', 'Disabled'  image_id=${first_image_id}
+    ${file_bin_data1}=  OperatingSystem.Get Binary File  ${IMAGE_FILE_PATH}
+    ${file_bin_data2}=  OperatingSystem.Get Binary File  ${ALTERNATE_IMAGE_FILE_PATH}
 
-    #Check Image Update Progress State
-    #...  match_state='Updating'  image_id=${second_image_id}
+    Log To Console  Uploading first image.
+    ${resp1}=  Upload Image To BMC  ${redfish_update_uri}  timeout=${600}  data=${file_bin_data1}
 
-    Wait Until Keyword Succeeds  8 min  20 sec
-    ...  Check Image Update Progress State
-    ...    match_state='Enabled'  image_id=${second_image_id}
+    Log To Console  Uploading second image.
+    ${resp2}=  Upload Image To BMC  ${redfish_update_uri}  timeout=${600}  data=${file_bin_data2}
+
+    ${task_info2}=    evaluate    json.loads('''${resp2.content}''')    json
+
+    Sleep  3s
+
+    ${task_inv2}=  Get Task Inventory  ${task_info2}
+    Log  ${task_inv2}
+
+    Wait Until Keyword Succeeds  5 min  10 sec
+    ...  Verify Task Progress State  ${task_inv2}  ${task_inv_dict['TaskException']}
+
+    ${task_info1}=    evaluate    json.loads('''${resp1.content}''')    json
+    Log  ${task_info1}
+
+    ${task_inv1}=  Get Task Inventory  ${task_info1}
+    Log  ${task_inv1}
+
+    Wait Until Keyword Succeeds  5 min  10 sec
+    ...  Verify Task Progress State  ${task_inv1}  ${task_inv_dict['TaskCompleted']}
+
     Run Key  ${post_code_update_actions['BMC image']['${apply_time}']}
     Redfish.Login
-    Redfish Verify BMC Version  ${ALTERNATE_IMAGE_FILE_PATH}
+    Redfish Verify BMC Version  ${IMAGE_FILE_PATH}
 
-Get Image Id By Image Info
-    [Documentation]  Get image ID from image_info.
-    [Arguments]  ${image_info}
 
-    [Return]  ${image_info["image_id"]}
+Run Configure BMC Hostname In Loop
+    [Documentation]  Update hostname in loop.
+    [Arguments]  ${count}
 
-Suite Teardown Execution
-    [Documentation]  Do the suite level teardown.
+    # Description of argument(s):
+    # count    Loop count.
 
-    OBMC Reboot (off)
+    FOR  ${index}  IN RANGE  ${count}
+      Configure Hostname  hostname=${HOSTNAME}[${index}]  status_code=[${HTTP_OK}]
+    END
+
+
+Redfish Update Certificate Upload In Loop
+    [Documentation]  Upload HTTPS server certificate via Redfish and verify using OpenSSL.
+    [Arguments]  ${count}
+
+    # Description of argument(s):
+    # count    Loop count.
+
+    FOR  ${index}  IN RANGE  ${count}
+      ${resp}=  Run Keyword And Return Status  Redfish.Get  ${REDFISH_HTTPS_CERTIFICATE_URI}/1  valid_status_codes=[${HTTP_OK}]
+      Should Be Equal As Strings  ${resp}  ${True}
+
+      ${cert_file_path}=  Generate Certificate File Via Openssl  Valid Certificate Valid Privatekey
+      ${bytes}=  OperatingSystem.Get Binary File  ${cert_file_path}
+      ${file_data}=  Decode Bytes To String  ${bytes}  UTF-8
+
+      ${certificate_dict}=  Create Dictionary
+      ...  @odata.id=${REDFISH_HTTPS_CERTIFICATE_URI}/1
+      ${payload}=  Create Dictionary  CertificateString=${file_data}
+      ...  CertificateType=PEM  CertificateUri=${certificate_dict}
+
+      ${resp}=  Redfish.Post  /redfish/v1/CertificateService/Actions/CertificateService.ReplaceCertificate
+      ...  body=${payload}
+
+      Verify Certificate Visible Via OpenSSL  ${cert_file_path}
+    END
+
+
+Run Operation On BMC
+    [Documentation]  Run operation on BMC.
+    [Arguments]  ${operation}  ${count}
+
+    # Description of argument(s):
+    # operation    If host_name then change hostname.
+    # count        Loop count.
+
+    Run Keyword If  '${operation}' == 'host_name'
+    ...    Run Configure BMC Hostname In Loop  count=${count}
+    ...  ELSE IF  '${operation}' == 'kernel_panic'
+    ...    Run Keywords  Kernel Panic BMC Reset Operation  AND
+    ...    Is BMC Unpingable
+    ...  ELSE IF  '${operation}' == 'https_certificate'
+    ...    Redfish Update Certificate Upload In Loop  count=${count}
+    ...  ELSE
+    ...    Fail  msg=Operation not handled.
+
+
+Get Active Firmware Image
+    [Documentation]  Return get active firmware image.
+
+    ${active_image}=  Redfish.Get Attribute  /redfish/v1/Managers/${MANAGER_ID}  Links
+    Rprint Vars  active_image
+
+    [Return]  ${active_image}
+
+
+Get New Image ID
+    [Documentation]  Return the ID of the most recently extracted image.
+
+    ${image_id}=   Get Image Id   Updating
+
+    [Return]  ${image_id}
+
+
+Verify Redfish Code Update With Different Interrupted Operation
+    [Documentation]  Verify code update is successful when other operation
+    ...              getting executed i.e. change the hostname, updating http certificate
+    ...              and code update will fail for kernel panic.
+    [Arguments]  ${operation}  ${count}
+
+    # Description of argument(s):
+    # operation    host_name to change Hostname, kernel_panic to perform kernel panic.
+    # count        Number of times loop will get executed.
+
+    ${before_update_activeswimage}=  Get Active Firmware Image
+
+    ${post_code_update_actions}=  Get Post Boot Action
+
+    Set ApplyTime  policy=OnReset
+
+    ${task_inv_dict}=  Get Task State from File
+
+    ${file_bin_data}=  OperatingSystem.Get Binary File  ${image_file_path}
+
+    Log To Console   Start uploading image to BMC.
+
+    # URI : /redfish/v1/UpdateService
+    # "HttpPushUri": "/redfish/v1/UpdateService/update",
+
+    ${redfish_update_uri}=  Get Redfish Update Service URI
+    Upload Image To BMC  ${redfish_update_uri}  timeout=${600}  data=${file_bin_data}
+    Log To Console   Completed image upload to BMC.
+
+    Sleep  5
+
+    ${image_id}=  Get New Image ID
+    Rprint Vars  image_id
+
+    ${task_inv}=  Check Task With Match TargetUri  ${redfish_update_uri}
+    Rprint Vars  task_inv
+
+    Wait Until Keyword Succeeds  2 min  10 sec
+    ...  Verify Task Progress State  ${task_inv}  ${task_inv_dict['TaskStarting']}
+
+    Run Operation On BMC  ${operation}  ${count}
+
+    IF  '${operation}' == 'kernel_panic'
+        Wait Until Keyword Succeeds  10 min  10 sec  Is BMC Standby
+    ELSE IF  '${operation}' == 'host_name'
+        Wait Until Keyword Succeeds  5 min  10 sec
+        ...  Verify Task Progress State  ${task_inv}  ${task_inv_dict['TaskCompleted']}
+        Run Key  ${post_code_update_actions['BMC image']['OnReset']}
+        Redfish Verify BMC Version  ${IMAGE_FILE_PATH}
+    ELSE IF  '${operation}' == 'https_certificate'
+        Check Image Update Progress State
+        ...  match_state='Updating'  image_id=${image_id}
+        Wait Until Keyword Succeeds  8 min  20 sec
+        ...  Check Image Update Progress State
+        ...  match_state='Enabled'  image_id=${image_id}
+        Run Key  ${post_code_update_actions['BMC image']['OnReset']}
+        Redfish Verify BMC Version  ${IMAGE_FILE_PATH}
+    ELSE
+        Fail  msg=Operation not handled.
+    END
+
+    ${after_update_activeswimage}=  Get Active Firmware Image
+
+    ${status}=  Run Keyword And Return Status  Should Be Equal As Strings
+    ...  ${before_update_activeswimage['ActiveSoftwareImage']['@odata.id']}
+    ...  ${after_update_activeswimage['ActiveSoftwareImage']['@odata.id']}
+
+    Run Keyword If  '${operation}' == 'kernel_panic'
+    ...    Should Be True  ${status}
+    ...  ELSE
+    ...    Should Not Be True  ${status}
+
+    Verify Get ApplyTime  OnReset
+

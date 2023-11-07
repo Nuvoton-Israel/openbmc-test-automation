@@ -9,6 +9,7 @@ Suite Setup     Launch Browser And Login GUI
 Suite Teardown  Close Browser
 Test Setup      Test Setup Execution
 
+Force Tags      Reboot_BMC_Sub_Menu
 
 *** Variables ***
 
@@ -45,7 +46,11 @@ Verify Canceling Operation On BMC Reboot Operation
     [Tags]  Verify_Canceling_Operation_On_BMC_Reboot_Operation
 
     Click Element  ${xpath_reboot_bmc_button}
-    Click Element  ${xpath_reboot_cancel_button}
+
+    # Delay added for cancel button to appear.
+    Sleep  5s
+
+    Click Element At Coordinates  ${xpath_reboot_cancel_button}  0  0
     Wait Until Element Is Not Visible  ${xpath_reboot_cancel_button}  timeout=15
 
 
@@ -54,14 +59,16 @@ Verify BMC Reboot Operation
     [Tags]  Verify_BMC_Reboot_Operation
 
     Click Element  ${xpath_reboot_bmc_button}
-    Click Element  ${xpath_confirm_button}
+
+    # Delay added for confirm button to appear.
+    Sleep  5s
+    Click Element At Coordinates  ${xpath_confirm_button}  0  0
 
     # Checks BMC gets into Unpingable state and later becomes Pingable.
     Wait Until Keyword Succeeds  1 min  5 sec  Is BMC Unpingable
     Wait For Host To Ping  ${OPENBMC_HOST}  1 min
 
-    # Checks BMC gets into ready state.
-    Wait Until Keyword Succeeds  5 min  10 sec  Is BMC Ready
+    Wait Until Keyword Succeeds  3 min  10 sec  Is BMC Operational
 
     Click Element  ${xpath_refresh_button}
     Wait Until Element Is Visible  ${xpath_reboot_bmc_button}  timeout=10
@@ -75,3 +82,4 @@ Test Setup Execution
     Click Element  ${xpath_operations_menu}
     Click Element  ${xpath_reboot_bmc_sub_menu}
     Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  reboot-bmc
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30

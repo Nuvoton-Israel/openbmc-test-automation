@@ -8,6 +8,7 @@ Suite Setup     Launch Browser And Login GUI
 Suite Teardown  Close Browser
 Test Setup      Test Setup Execution
 
+Force Tags      Host_Console_Sub_Menu
 
 *** Variables ***
 
@@ -38,3 +39,4 @@ Test Setup Execution
     Click Element  ${xpath_operations_menu}
     Click Element  ${xpath_host_console_sub_menu}
     Wait Until Keyword Succeeds  30 sec  10 sec  Location Should Contain  host-console
+    Wait Until Element Is Not Visible   ${xpath_page_loading_progress_bar}  timeout=30

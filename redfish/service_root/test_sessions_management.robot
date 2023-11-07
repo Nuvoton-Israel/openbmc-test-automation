@@ -2,8 +2,6 @@
 
 Documentation    Test Redfish SessionService.
 
-Resource         ../../lib/resource.robot
-Resource         ../../lib/bmc_redfish_resource.robot
 Resource         ../../lib/bmc_redfish_utils.robot
 Resource         ../../lib/openbmc_ffdc.robot
 
@@ -35,6 +33,14 @@ Create Session And Verify Response Code Using Different Credentials
     ${OPENBMC_USERNAME}  password             ${HTTP_UNAUTHORIZED}
     r00t                 password             ${HTTP_UNAUTHORIZED}
     admin_user           TestPwd123           ${HTTP_CREATED}
+
+
+Create Session And Verify Response Code Using Operator Credentials
+    [Documentation]  Create session and verify response code using operator credentials.
+    [Tags]  Create_Session_And_Verify_Response_Code_Using_Operator_Credentials
+    [Template]  Create Session And Verify Response Code
+
+    # username           password             valid_status_code
     operator_user        TestPwd123           ${HTTP_CREATED}
 
 
@@ -142,7 +148,7 @@ Verify Managers Defaults
     Valid Value  managers['Members@odata.count']  [${managers_count}]
 
     # Members can be one or more, hence checking in the list.
-    Valid List  managers['Members']  required_values=[{'@odata.id': '/redfish/v1/Managers/bmc'}]
+    Valid List  managers['Members']  required_values=[{'@odata.id': '/redfish/v1/Managers/${MANAGER_ID}'}]
 
 
 Verify Chassis Defaults

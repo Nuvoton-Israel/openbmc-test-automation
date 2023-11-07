@@ -8,6 +8,7 @@ Resource                ../lib/resource.robot
 Resource                ../lib/bmc_redfish_resource.robot
 Resource                ../lib/ipmi_client.robot
 Resource                ../lib/bmc_network_security_utils.robot
+Resource                ../lib/protocol_setting_utils.robot
 
 Library                 OperatingSystem
 Library                 String
@@ -17,7 +18,7 @@ Library                 ../lib/ipmi_utils.py
 
 Suite Setup             Suite Setup Execution
 
-Force Tags              Network_Nping
+Force Tags              BMC_Network_Security
 
 *** Variables ***
 
@@ -68,7 +69,7 @@ Send Network Packets Continuously To Redfish Interface
     Should Be Equal As Numbers  ${packet_loss}  0.0
     ...  msg=FAILURE: BMC is dropping some packets.
 
-    # Check if Redfish interface is functional.
+    # Check if Redfish bmcweb server response is functional.
     Redfish.Login
     Redfish.Logout
 
@@ -127,6 +128,75 @@ Flood Redfish Interface With Packets With Flags And Check Stability
     ${OPENBMC_HOST}  ${iterations}   ${REDFISH_INTERFACE}   ${ALL_FLAGS}
 
 
+Send Network Packets Continuously To SOL Port
+    [Documentation]  Send network packets continuously to SOL port and verify stability.
+    [Tags]  Send_Network_Packets_Continuously_To_SOL_Port
+    [Teardown]  Run Keywords  FFDC On Test Case Fail  AND  Close all connections
+
+    # Send large number of packets to SOL port.
+    ${packet_loss}=  Send Network Packets And Get Packet Loss
+    ...  ${OPENBMC_HOST}  ${iterations}  ${TCP_PACKETS}  ${HOST_SOL_PORT}
+
+    # Check if SOL interface is functional.
+
+    SSHLibrary.Open Connection  ${OPENBMC_HOST}  port=${HOST_SOL_PORT}
+    Verify Interface Stability  ${HOST_SOL_PORT}
+    Should Be Equal As Numbers  ${packet_loss}  0.0
+    ...  msg=FAILURE: BMC is dropping some packets.
+
+
+Send Continuous TCP Connection Requests To Redfish Interface And Check Stability
+    [Documentation]  Establish large number of TCP connections to Redfish port (443)
+    ...  and check check network responses stability.
+    [Tags]  Send_Continuous_TCP_Connection_Requests_To_Redfish_Interface_And_Check_Stability
+
+    # Establish large number of TCP connections to Redfish interface.
+    ${connection_loss}=  Establish TCP Connections And Get Connection Failures
+    ...  ${OPENBMC_HOST}  ${iterations}  ${TCP_CONNECTION}  ${HTTPS_PORT}
+
+    # Check if Redfish interface is functional.
+    Redfish.Login
+    Redfish.Logout
+
+    # Check if TCP connections dropped.
+    Should Be Equal As Numbers  ${connection_loss}  0.0
+    ...  msg=FAILURE: BMC is dropping some connections.
+
+
+Send Continuous TCP Connection Requests To IPMI Interface And Check Stability
+    [Documentation]  Establish large number of TCP connections to IPMI interface
+    ...  and check stability.
+    [Tags]  Send_Continuous_TCP_Connection_Requests_To_IPMI_Interface_And_Check_Stability
+
+    # Establish large number of TCP connections to IPMI interface.
+    ${connection_loss}=  Establish TCP Connections And Get Connection Failures
+    ...  ${OPENBMC_HOST}  ${iterations}  ${TCP_CONNECTION}  ${IPMI_PORT}
+
+    # Check if IPMI interface is functional.
+    Verify IPMI Works  lan print
+
+    # Check if TCP/Network connections dropped.
+    Should Be Equal As Numbers  ${connection_loss}  0.0
+    ...  msg=FAILURE: BMC is dropping connections
+
+
+Send Continuous TCP Connection Requests To SSH Interface And Check Stability
+    [Documentation]  Establish large number of TCP connections to SSH interface
+    ...  and check stability.
+    [Tags]  Send_Continuous_TCP_Connection_Requests_To_SSH_Interface_And_Check_Stability
+
+    # Establish large number of TCP connections to SSH interface.
+    ${connection_loss}=  Establish TCP Connections And Get Connection Failures
+    ...  ${OPENBMC_HOST}  ${iterations}  ${TCP_CONNECTION}  ${SSH_PORT}
+
+    # Check if SSH interface is functional.
+    Verify Interface Stability  ${SSH_PORT}
+
+    # Check if TCP/Network connections dropped.
+    Should Be Equal As Numbers  ${connection_loss}  0.0
+    ...  msg=FAILURE: BMC is dropping connections
+
+
 *** Keywords ***
 
 Suite Setup Execution
@@ -153,3 +223,22 @@ Verify Interface Stability
     ...  Open Connection And Log In  ${OPENBMC_USERNAME}  ${OPENBMC_PASSWORD}  port=${HOST_SOL_PORT}
     ...  ELSE
     ...  Redfish.Login
+
+Establish TCP Connections And Get Connection Failures
+    [Documentation]  Establish TCP connections and return nping connection responses.
+    [Arguments]  ${target_host}  ${num}=${count}  ${packet_type}=${TCP_CONNECTION}
+    ...          ${http_port}=${80}
+
+    # Description of argument(s):
+    # target_host  The host name or IP address of the target system.
+    # packet_type  The type of packets to be sent ("tcp", "udp", "icmp").
+    # http_port    Network port.
+    # num          Number of connections to be sent.
+
+    # This keyword expects host, port, type and number of connections to be sent
+    # and rate at which connectionss to be sent, should be given in command line.
+    # By default it sends 4 TCP connections at 1 connection/second.
+
+    ${cmd_buf}=  Set Variable  --delay ${delay} ${target_host} -c ${num} --${packet_type} -p ${http_port}
+    ${nping_result}=  Nping  ${cmd_buf}
+    [Return]   ${nping_result['percent_failed']}

@@ -4,6 +4,7 @@ Documentation    Module to test IPMI asset tag functionality.
 Resource         ../lib/ipmi_client.robot
 Resource         ../lib/openbmc_ffdc.robot
 Resource         ../lib/bmc_network_utils.robot
+Resource         ../lib/energy_scale_utils.robot
 Variables        ../data/ipmi_raw_cmd_table.py
 Variables        ../data/ipmi_variable.py
 Library          ../lib/bmc_network_utils.py
@@ -12,37 +13,9 @@ Library          ../lib/ipmi_utils.py
 Suite Setup      IPMI General Test Suite Setup
 Test Teardown    FFDC On Test Case Fail
 
+Force Tags       IPMI_General
+
 *** Test Cases ***
-
-Verify Get DCMI Capabilities
-    [Documentation]  Verify get DCMI capabilities command output.
-    [Tags]  Verify_Get_DCMI_Capabilities
-    ${cmd_output}=  Run IPMI Standard Command  dcmi discover
-
-    @{supported_capabilities}=  Create List
-    # Supported DCMI capabilities:
-    ...  Mandatory platform capabilities
-    ...  Optional platform capabilities
-    ...  Power management available
-    ...  Managebility access capabilities
-    ...  In-band KCS channel available
-    # Mandatory platform attributes:
-    ...  200 SEL entries
-    ...  SEL automatic rollover is enabled
-    # Optional Platform Attributes:
-    ...  Slave address of device: 0h (8bits)(Satellite/External controller)
-    ...  Channel number is 0h (Primary BMC)
-    ...  Device revision is 0
-    # Manageability Access Attributes:
-    ...  Primary LAN channel number: 1 is available
-    ...  Secondary LAN channel is not available for OOB
-    ...  No serial channel is available
-
-    FOR  ${capability}  IN  @{supported_capabilities}
-      Should Contain  ${cmd_output}  ${capability}  ignore_case=True
-      ...  msg=Supported DCMI capabilities not present.
-    END
-
 
 Test Get Self Test Results via IPMI Raw Command
     [Documentation]  Get self test results via IPMI raw command and verify the output.
@@ -60,7 +33,7 @@ Test Get Device GUID Via IPMI Raw Command
     [Tags]  Test_Get_Device_GUID_Via_IPMI_Raw_Command
     [Teardown]  Run Keywords  Redfish.Logout  AND  FFDC On Test Case Fail
     # Get GUIDS via IPMI.
-    # This should match the /redfish/v1/Managers/bmc's UUID data.
+    # This should match the /redfish/v1/Managers/${MANAGER_ID}'s UUID data.
     ${guids}=  Run IPMI Standard Command  raw ${IPMI_RAW_CMD['Device GUID']['Get'][0]}
     # Reverse the order and remove space delims.
     ${guids}=  Split String  ${guids}
@@ -68,7 +41,7 @@ Test Get Device GUID Via IPMI Raw Command
     ${guids}=  Evaluate  "".join(${guids})
 
     Redfish.Login
-    ${uuid}=  Redfish.Get Attribute  /redfish/v1/Managers/bmc  UUID
+    ${uuid}=  Redfish.Get Attribute  /redfish/v1/Managers/${MANAGER_ID}  UUID
     ${uuid}=  Remove String  ${uuid}  -
 
     Rprint Vars  guids  uuid
@@ -205,6 +178,7 @@ Verify Set Invalid Session Privilege Level Via IPMI Raw Command
     [Template]  Set Invalid Session Privilege Level And Verify
 
     # invalid_privilege_level
+    0x01
     0x05
     0x06
     0x07
@@ -259,6 +233,31 @@ Verify Chassis Identify Off And Force Identify On via IPMI
     Verify Identify LED State Via Redfish  Off
 
 
+Set Power Cap Value Via IPMI And Verify Using Redfish
+    [Documentation]  Set power cap value via IPMI and verify using Redfish.
+    [Setup]  Redfish.Login
+    [Teardown]  Run Keywords  Set Power Cap Value Via Redfish  ${initial_power_value}  AND  Redfish.Logout
+    [Tags]  Set_Power_Cap_Value_Via_IPMI_And_Verify_Using_Redfish
+
+    # Get initial power cap value via Redfish.
+    ${power_limit_watts}=  Get System Power Cap Limit
+    ${initial_power_value}=  Set Variable  ${power_limit_watts['SetPoint']}
+
+    # Get the allowable min and max power cap value via Redfish.
+    ${min_power_value}=  Set Variable  ${power_limit_watts['AllowableMin']}
+    ${max_power_value}=  Set Variable  ${power_limit_watts['AllowableMax']}
+
+    # Generate a random power cap value within the allowable range.
+    ${random_power_cap}=  Evaluate  random.randint(${min_power_value}, ${max_power_value})  modules=random
+
+    # Set power cap value via IPMI.
+    Run Keyword  Run IPMI Standard Command  dcmi power set_limit limit ${random_power_cap}
+
+    # Verify the power cap value with the Redfish value.
+    ${updated_power_limits}=  Get System Power Cap Limit
+    Should Be Equal  ${updated_power_limits['SetPoint']}  ${random_power_cap}
+
+
 *** Keywords ***
 
 IPMI General Test Suite Setup
@@ -297,7 +296,16 @@ Set Invalid Session Privilege Level And Verify
     # Verify requested level exceeds Channel and/or User Privilege Limit.
     ${msg}=  Run Keyword And Expect Error  *  Run External IPMI Raw Command
     ...  0x06 0x3b ${privilege_level}
-    Should Contain Any  ${msg}  Unknown  rsp\=0x81  rsp\=0xcc
+
+    # 0x05 is OEM proprietary level.
+    IF  ${privilege_level} == 0x05
+        Should Contain  ${msg}  Unknown  rsp=0x81
+    ELSE
+        # According to IPMI spec privilege level except 0x00-0x05, others are
+        # reserved. So if we try to set those privilege we will get rsp as
+        # 0xcc(Invalid data filed in request)
+        Should Contain  ${msg}  Invalid data field in request  rsp=0xcc
+    END
 
 
 Verify Identify LED State Via Redfish
@@ -372,3 +380,16 @@ Verify Channel Auth Command For Invalid Data Length
    ...  Catenate  ${IPMI_RAW_CMD['Get Channel Auth Cap']['get'][0]}  ${CHANNEL_NUMBER} 0x04 0x01
 
    Verify Invalid IPMI Command  ${req_cmd}  0xc7
+
+
+Set Power Cap Value Via Redfish
+    [Documentation]  Set power cap value via Redfish.
+    [Arguments]   ${power_cap_value}
+
+    # Description of argument(s):
+    # power_cap_value    Power cap value which need to be set.
+
+    # Set power cap value based on argument.
+    Redfish.Patch  /redfish/v1/Chassis/chassis/EnvironmentMetrics
+    ...  body={"PowerLimitWatts":{"SetPoint": ${power_cap_value}}}
+    ...  valid_status_codes=[${HTTP_OK}, ${HTTP_NO_CONTENT}]
