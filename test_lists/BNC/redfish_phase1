@@ -1,0 +1,58 @@
+# Redfish phase 1 (read-mostly smoke) for the BHS Beechnut City (BNC) board
+# with an NPCM845 BMC.
+#
+# Usage:
+#   robot -v OPENBMC_HOST:<bmc ip> -v OPENBMC_USERNAME:<user> \
+#         -v OPENBMC_PASSWORD:<password> -d results/<dir> \
+#         -A test_lists/BNC/redfish_phase1
+#
+# Excluded tests and why:
+#   Reboot the BMC (not part of a smoke run):
+#     Redfish_BMC_Manager_GracefulRestart_When_Host_Off
+#     Redfish_BMC_Manager_ForceRestart_When_Host_Off
+#     Verify_Boot_Count_After_BMC_Reboot
+#     Verify_Session_Persistency_After_BMC_Reboot
+#     Verify_Task_Persistency_Post_BMC_Reboot
+#   Need a booted host and an OpenPOWER OCC:
+#     Redfish_BMC_Manager_GracefulRestart_When_Host_Booted
+#   BNC has a single static BMC image, no backup image to switch to:
+#     Check_Redfish_Functional_Image_Version_Is_Same
+#     Check_Redfish_Backup_Image_Version_Is_Same
+#     Check_If_Backup_Firmware_Image_Is_Same_In_Firmware_Inventory_And_Redfish_Read_Operation
+#   UpdateService has no SimpleUpdate (TFTP) action on BNC:
+#     Verify_UpdateService_Supports_TransferProtocol_TFTP
+#   Uses the deprecated Chassis Thermal resource, which BNC does not expose
+#   (covered by Verify_Sensor_Monitoring_Per_Collection instead):
+#     Verify_Sensor_Monitoring
+#   Create a BMC dump to get a task; BNC has no Dump LogService:
+#     Test_Generated_Task_Instance_Validity_And_Task_State
+#     Verify_Retrieving_Deleted_Tasks_Instance
+# test_sessions_connection.robot is not part of this phase: it runs for hours
+# and reboots the BMC.
+
+--variablefile data/BNC.py
+--name BNC_Redfish_Phase1
+--consolewidth 110
+
+--exclude Redfish_BMC_Manager_GracefulRestart_When_Host_Off
+--exclude Redfish_BMC_Manager_ForceRestart_When_Host_Off
+--exclude Verify_Boot_Count_After_BMC_Reboot
+--exclude Verify_Session_Persistency_After_BMC_Reboot
+--exclude Verify_Task_Persistency_Post_BMC_Reboot
+--exclude Redfish_BMC_Manager_GracefulRestart_When_Host_Booted
+--exclude Check_Redfish_Functional_Image_Version_Is_Same
+--exclude Check_Redfish_Backup_Image_Version_Is_Same
+--exclude Check_If_Backup_Firmware_Image_Is_Same_In_Firmware_Inventory_And_Redfish_Read_Operation
+--exclude Verify_UpdateService_Supports_TransferProtocol_TFTP
+--exclude Verify_Sensor_Monitoring
+--exclude Test_Generated_Task_Instance_Validity_And_Task_State
+--exclude Verify_Retrieving_Deleted_Tasks_Instance
+
+redfish/service_root/test_service_root.robot
+redfish/service_root/test_service_root_security.robot
+redfish/service_root/test_sessions_management.robot
+redfish/managers/test_managers_bmc.robot
+redfish/update_service/test_firmware_inventory.robot
+redfish/update_service/test_firmware_property.robot
+redfish/systems/test_sensor_monitoring.robot
+redfish/task_service/test_tasks_service.robot
