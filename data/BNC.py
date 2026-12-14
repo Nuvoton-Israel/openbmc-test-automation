@@ -27,6 +27,10 @@ HOST_POWER_OFF_IN_SETUP = 0
 # Redfish. CPLD, BIOS and RoT entries are reported read-only on BNC.
 BMC_FW_INVENTORY_IDS = ["bmc_active"]
 
+# Intel feature tests (oem/intel): the CPU exposes 4 MCTP endpoints on the
+# I3C management bus.
+MCTP_I3C_MIN_ENDPOINTS = 4
+
 redfish_sensor_info_map = {
     "BNC": {
         "Current": [

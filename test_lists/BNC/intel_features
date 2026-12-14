@@ -1,0 +1,41 @@
+# Intel platform feature tests for the BHS Beechnut City (BNC) board with
+# an NPCM845 BMC: PECI wire and PECI over I3C, MCTP over I3C and PCIe, SPDM,
+# I3C, Intel Node Manager, Intel IPMI, CPU telemetry, crashdump, host error
+# monitoring, PSU redundancy, KVM, host console, virtual media and the Intel
+# platform services.
+#
+# Usage:
+#   robot -v OPENBMC_HOST:<bmc ip> -v OPENBMC_USERNAME:<user> \
+#         -v OPENBMC_PASSWORD:<password> -d results/<dir> \
+#         -A test_lists/BNC/intel_features
+#
+# The host must be powered on. Set VM_IMAGE_URL to an HTTPS URL of an ISO
+# image to also run the virtual media insert and eject test.
+#
+# Excluded tests and why:
+#   IPMI over LAN needs UDP port 623 to be reachable from the test host. In
+#   the CRB lab it is not, so the Intel IPMI tests send the same commands to
+#   the IPMI daemon over D-Bus instead:
+#     IPMI_LAN
+
+--variablefile data/BNC.py
+--name BNC_Intel_Features
+--consolewidth 110
+
+--exclude IPMI_LAN
+
+oem/intel/test_intel_platform_services.robot
+oem/intel/test_i3c_bus.robot
+oem/intel/test_peci.robot
+oem/intel/test_mctp_over_i3c.robot
+oem/intel/test_mctp_over_pcie.robot
+oem/intel/test_spdm.robot
+oem/intel/test_intel_ipmi.robot
+oem/intel/test_node_manager.robot
+oem/intel/test_intel_host_features.robot
+oem/intel/test_host_error_monitor.robot
+oem/intel/test_psu_redundancy.robot
+oem/intel/test_kvm.robot
+oem/intel/test_host_console.robot
+oem/intel/test_virtual_media.robot
+oem/intel/test_service_config.robot
