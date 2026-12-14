@@ -56,16 +56,18 @@ Verify DDR5 SPD Hub Devices Are Enumerated On I3C
 
 
 Verify CPU I3C Target Carries MCTP And PECI
-    [Documentation]  Verify an I3C target device is bound to the I3C MCTP
-    ...              driver and provides the PECI over I3C controller.
+    [Documentation]  Verify each I3C target bound to the I3C MCTP driver also
+    ...              provides a PECI over I3C controller.
     [Tags]  Verify_CPU_I3C_Target_Carries_MCTP_And_PECI
 
     @{targets}=  Get I3C Devices Bound To  i3c-mctp
     Should Not Be Empty  ${targets}  msg=No I3C device is bound to i3c-mctp
-    ${stdout}  ${stderr}  ${rc}=  BMC Execute Command
-    ...  ls -d /sys/bus/i3c/devices/${targets}[0]/peci-i3c.* 2>/dev/null || true
-    Log  MCTP target ${targets}[0], PECI controller: ${stdout}
-    Should Not Be Empty  ${stdout}  msg=${targets}[0] has no PECI over I3C controller
+    FOR  ${target}  IN  @{targets}
+        ${stdout}  ${stderr}  ${rc}=  BMC Execute Command
+        ...  ls -d /sys/bus/i3c/devices/${target}/peci-i3c.* 2>/dev/null || true
+        Log  MCTP target ${target}, PECI controller: ${stdout}
+        Should Not Be Empty  ${stdout}  msg=${target} has no PECI over I3C controller
+    END
 
 *** Keywords ***
 

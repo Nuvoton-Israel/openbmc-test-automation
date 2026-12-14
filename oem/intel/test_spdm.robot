@@ -17,7 +17,8 @@ Test Tags        Intel_SPDM
 
 *** Variables ***
 
-${SPDM_MCTP_SERVICE}     xyz.openbmc_project.MCTP_I3C_MNG_CPU1
+# The MCTP bindings to search for SPDM endpoints.
+@{SPDM_MCTP_SERVICES}    xyz.openbmc_project.MCTP_I3C_MNG_CPU1
 ${MCTP_TYPE_SPDM}        0x05
 ${SPDM_VERSION_10}       0x10
 ${SPDM_GET_VERSION}      0x84
@@ -28,6 +29,7 @@ ${SPDM_ERROR}            0x7f
 ${SPDM_ERROR_BUSY}       0x03
 ${SPDM_RETRIES}          5
 
+# SPDM endpoints: the binding service and the EID, alternating.
 @{SPDM_EIDS}
 
 *** Test Cases ***
@@ -46,8 +48,8 @@ Verify SPDM Get Version
     [Tags]  Verify_SPDM_Get_Version
 
     Should Not Be Empty  ${SPDM_EIDS}  msg=No MCTP endpoint supports SPDM
-    FOR  ${eid}  IN  @{SPDM_EIDS}
-        ${response}=  SPDM Request  ${eid}  ${SPDM_GET_VERSION}
+    FOR  ${service}  ${eid}  IN  @{SPDM_EIDS}
+        ${response}=  SPDM Request  ${service}  ${eid}  ${SPDM_GET_VERSION}
         Should Be Equal As Integers  ${response}[2]  ${SPDM_VERSION}
         ${versions}=  Decode SPDM Versions  ${response}
         Log  EID ${eid} supports SPDM ${versions}
@@ -63,10 +65,10 @@ Verify SPDM Get Capabilities
     [Tags]  Verify_SPDM_Get_Capabilities
 
     Should Not Be Empty  ${SPDM_EIDS}  msg=No MCTP endpoint supports SPDM
-    FOR  ${eid}  IN  @{SPDM_EIDS}
+    FOR  ${service}  ${eid}  IN  @{SPDM_EIDS}
         # GET_CAPABILITIES must follow GET_VERSION in an SPDM connection.
-        SPDM Request  ${eid}  ${SPDM_GET_VERSION}
-        ${response}=  SPDM Request  ${eid}  ${SPDM_GET_CAPS}
+        SPDM Request  ${service}  ${eid}  ${SPDM_GET_VERSION}
+        ${response}=  SPDM Request  ${service}  ${eid}  ${SPDM_GET_CAPS}
         Should Be Equal As Integers  ${response}[2]  ${SPDM_CAPABILITIES}
         # The capability flags are bytes 8-11 of the SPDM message, which
         # follows the 1 byte MCTP message type.
@@ -85,12 +87,14 @@ Verify SPDM Get Capabilities
 Suite Setup Execution
     [Documentation]  Find the MCTP endpoints that support SPDM.
 
-    @{eids}=  Get MCTP Endpoint EIDs  ${SPDM_MCTP_SERVICE}
     @{spdm_eids}=  Create List
-    FOR  ${eid}  IN  @{eids}
-        ${spdm}=  Get DBus Property  ${SPDM_MCTP_SERVICE}  ${MCTP_OBJECT_PATH}/device/${eid}
-        ...  xyz.openbmc_project.MCTP.SupportedMessageTypes  SPDM
-        IF  '${spdm}' == 'true'  Append To List  ${spdm_eids}  ${eid}
+    FOR  ${service}  IN  @{SPDM_MCTP_SERVICES}
+        @{eids}=  Get MCTP Endpoint EIDs  ${service}
+        FOR  ${eid}  IN  @{eids}
+            ${spdm}=  Get DBus Property  ${service}  ${MCTP_OBJECT_PATH}/device/${eid}
+            ...  xyz.openbmc_project.MCTP.SupportedMessageTypes  SPDM
+            IF  '${spdm}' == 'true'  Append To List  ${spdm_eids}  ${service}  ${eid}
+        END
     END
     Set Suite Variable  @{SPDM_EIDS}  @{spdm_eids}
 
@@ -98,14 +102,15 @@ Suite Setup Execution
 SPDM Request
     [Documentation]  Send an SPDM 1.0 request with no parameters and return
     ...              the response. Retry while the endpoint answers Busy.
-    [Arguments]  ${eid}  ${code}
+    [Arguments]  ${service}  ${eid}  ${code}
 
     # Description of argument(s):
-    # eid   The destination endpoint ID.
-    # code  The SPDM request code.
+    # service  The MCTP binding D-Bus service name.
+    # eid      The destination endpoint ID.
+    # code     The SPDM request code.
 
     FOR  ${attempt}  IN RANGE  ${SPDM_RETRIES}
-        ${response}=  MCTP Send Receive  ${SPDM_MCTP_SERVICE}  ${eid}
+        ${response}=  MCTP Send Receive  ${service}  ${eid}
         ...  ${MCTP_TYPE_SPDM}  ${SPDM_VERSION_10}  ${code}  0x00  0x00
         ${busy}=  Evaluate  len($response) > 3 and $response[2] == ${SPDM_ERROR} and $response[3] == ${SPDM_ERROR_BUSY}
         IF  not ${busy}  BREAK
