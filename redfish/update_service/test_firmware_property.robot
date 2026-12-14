@@ -7,7 +7,7 @@ Resource         ../../lib/openbmc_ffdc.robot
 Library          ../../lib/gen_robot_valid.py
 
 Suite Setup      Redfish.Login
-Suite Teardown   Redfish.Logout
+Suite Teardown   Suite Teardown Execution
 Test Setup       Printn
 Test Teardown    FFDC On Test Case Fail
 
@@ -64,3 +64,14 @@ Verify Firmware Update ApplyTime Invalid
     Redfish.Patch  ${REDFISH_BASE_URI}UpdateService
     ...  body={'HttpPushUriOptions' : {'HttpPushUriApplyTime' : {'ApplyTime' : 'Invalid'}}}
     ...  valid_status_codes=[${HTTP_BAD_REQUEST}]
+
+
+*** Keywords ***
+
+Suite Teardown Execution
+    [Documentation]  Restore the default "Immediate" apply time and log out.
+
+    Run Keyword And Ignore Error  Redfish.Patch  ${REDFISH_BASE_URI}UpdateService
+    ...  body={'HttpPushUriOptions' : {'HttpPushUriApplyTime' : {'ApplyTime' : 'Immediate'}}}
+    ...  valid_status_codes=[${HTTP_OK}, ${HTTP_NO_CONTENT}]
+    Redfish.Logout

@@ -12,6 +12,16 @@ Test Teardown    Test Teardown Execution
 
 Test Tags        Firmware_Inventory
 
+*** Variables ***
+
+# Set to 0 on platforms where the host must not be powered off before
+# reading the firmware inventory.
+${HOST_POWER_OFF_IN_SETUP}    ${1}
+
+# Firmware inventory IDs that are BMC images. When empty, every
+# FirmwareInventory member is treated as a BMC image.
+@{BMC_FW_INVENTORY_IDS}
+
 *** Test Cases ***
 
 Verify Redfish Update Service Enabled
@@ -75,9 +85,15 @@ Redfish Software Inventory Status Check
       #   "HealthRollup": "OK",
       #   "State": "Enabled"
       # },
-      Should Be Equal As Strings  ${resp_resource.dict["Status"]["Health"]}  OK
-      Should Be Equal As Strings  ${resp_resource.dict["Status"]["HealthRollup"]}  OK
-      Should Be Equal As Strings  ${resp_resource.dict["Status"]["State"]}  Enabled
+      # Health and HealthRollup are optional in the Redfish Status schema.
+      VAR  ${status}  ${resp_resource.dict["Status"]}
+      IF  'Health' in $status
+          Should Be Equal As Strings  ${status["Health"]}  OK
+      END
+      IF  'HealthRollup' in $status
+          Should Be Equal As Strings  ${status["HealthRollup"]}  OK
+      END
+      Should Be Equal As Strings  ${status["State"]}  Enabled
     END
 
 
@@ -149,7 +165,7 @@ Verify Redfish FirmwareInventory Is Updateable
     [Documentation]  Verify the redfish firmware inventory path is updateable.
     [Tags]  Verify_Redfish_FirmwareInventory_Is_Updateable
 
-    ${sw_member_list}=  Redfish_Utils.Get Member List  /redfish/v1/UpdateService/FirmwareInventory
+    ${sw_member_list}=  Get BMC Firmware Inventory Members
 
     # sw_member_list:
     #   [0]:                            /redfish/v1/UpdateService/FirmwareInventory/98744d76
@@ -198,7 +214,7 @@ Verify Redfish Software Image And Firmware Inventory Are Same
     ${firmware_inv_path}=  Get From Dictionary  ${firmware_inv_path}  Links
     ${sw_image}=  Get From Dictionary  ${firmware_inv_path}  SoftwareImages
 
-    ${sw_member_list}=  Redfish_Utils.Get Member List  /redfish/v1/UpdateService/FirmwareInventory
+    ${sw_member_list}=  Get BMC Firmware Inventory Members
 
     FOR  ${sw_inv_path}  IN  @{sw_image}
       List Should Contain Value  ${sw_member_list}  ${sw_inv_path['@odata.id']}
@@ -235,7 +251,24 @@ Test Setup Execution
     [Documentation]  Do test case setup tasks.
 
     Redfish.Login
-    Redfish Power Off  stack_mode=skip
+    IF  ${HOST_POWER_OFF_IN_SETUP}
+        Redfish Power Off  stack_mode=skip
+    END
+
+
+Get BMC Firmware Inventory Members
+    [Documentation]  Return the FirmwareInventory members that are BMC images.
+
+    ${sw_member_list}=  Redfish_Utils.Get Member List  /redfish/v1/UpdateService/FirmwareInventory
+    ${count}=  Get Length  ${BMC_FW_INVENTORY_IDS}
+    IF  ${count} == 0  RETURN  ${sw_member_list}
+
+    @{bmc_members}=  Create List
+    FOR  ${sw_member}  IN  @{sw_member_list}
+        ${id}=  Evaluate  $sw_member.split('/')[-1]
+        IF  $id in $BMC_FW_INVENTORY_IDS  Append To List  ${bmc_members}  ${sw_member}
+    END
+    RETURN  ${bmc_members}
 
 
 Test Teardown Execution

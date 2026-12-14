@@ -279,7 +279,9 @@ Create Session And Check Session Timeout
     ...  body={'UserName':'${OPENBMC_USERNAME}', 'Password': '${OPENBMC_PASSWORD}'}
     ...  valid_status_codes=[${HTTP_CREATED}]
     VAR  ${session_id}  ${resp.dict['@odata.id']}
-    Sleep  ${value}s
+    # Sleep a little past the timeout: a session idle for exactly the
+    # timeout may still be valid when the next request arrives.
+    Sleep  ${value + 5}s
 
     Redfish.Get  ${REDFISH_SESSION_URI}  valid_status_codes=[${HTTP_UNAUTHORIZED}]
     # Since sessions will deleted so logging again.

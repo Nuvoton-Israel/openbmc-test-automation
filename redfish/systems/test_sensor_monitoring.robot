@@ -129,7 +129,7 @@ Verify Sensor Monitoring Per Collection
         VAR  ${expected_list}  ${model_map['${resource_type}']}
 
         FOR  ${resource_name}  IN  @{expected_list}
-            ${exist}=  Evaluate  ${resource_name} in ${present_names}
+            ${exist}=  Evaluate  $resource_name in $present_names
             IF  not ${exist}
                 # Resource missing from collection — record and skip status check.
                 Append To List  ${INVALID_SENSORS}  ${resource_name}
@@ -175,12 +175,11 @@ Test Setup Execution
 
 Required Parameters For Sensor Monitoring
     [Documentation]  Check if required parameters are provided via command line.
-    ...              Also loads the model-specific variable file so that
-    ...              ${redfish_sensor_info_map} is available to all tests.
+    ...              ${redfish_sensor_info_map} comes from the model variable
+    ...              file (e.g. --variablefile data/BNC.py).
 
-    Should Not Be Empty   ${OS_HOST}
-    Should Not Be Empty   ${OS_USERNAME}
-    Should Not Be Empty   ${OS_PASSWORD}
+    # The OS_* parameters are only needed when sensor data is compared with
+    # the host OS, which these tests do not do.
 
     IF  '${OPENBMC_CONN_METHOD}' == 'ssh'
         Should Not Be Empty   ${OPENBMC_HOST}
