@@ -1,12 +1,18 @@
-// Intel BHS Beechnut City (BNC) board with an NPCM845 BMC.
+// Intel BHS boards with an NPCM845 BMC: Beechnut City (BNC) and Avenue
+// City (AVC).
 //
 // Runs on the crb-lab agent against the openbmc-test-automation checkout in
 // REPO, then merges the results into a single Robot report:
-//   1. Redfish phase 1 (test_lists/BNC/redfish_phase1)
-//   2. Intel platform features (test_lists/BNC/intel_features); the host
-//      must be powered on.
+//   1. Redfish CI (test_lists/<TARGET>/REDFISH_CI)
+//   2. Intel CI (test_lists/<TARGET>/INTEL_CI); the host must be powered on.
 // The BMC login comes from the "Username with password" credential in
 // BMC_CREDENTIALS_ID.
+//
+// The BNC and AVC jobs run this same script; the parameter defaults come
+// from the job name (a name with "-avc-" selects AVC).
+
+BOARD = env.JOB_NAME.contains('-avc-') ? 'AVC' : 'BNC'
+BMC_HOSTS = [BNC: '10.11.161.136', AVC: '10.11.161.131']
 
 def runRobot(String name, String list) {
     def rc = sh(returnStatus: true, script: """
@@ -27,14 +33,15 @@ pipeline {
     agent { label 'crb-lab' }
 
     parameters {
-        string(name: 'OPENBMC_HOST', defaultValue: '10.11.161.136',
-               description: 'BMC IP or hostname (BNC = 10.11.161.136)')
-        string(name: 'TARGET', defaultValue: 'BNC',
+        string(name: 'OPENBMC_HOST', defaultValue: BMC_HOSTS[BOARD],
+               description: 'BMC IP or hostname (BNC = 10.11.161.136, AVC = 10.11.161.131)')
+        string(name: 'TARGET', defaultValue: BOARD,
                description: 'Selects data/<TARGET>.py and test_lists/<TARGET>/')
-        booleanParam(name: 'RUN_REDFISH', defaultValue: true,
-                     description: 'Run test_lists/<TARGET>/redfish_phase1')
+        // AVC has no REDFISH_CI list yet.
+        booleanParam(name: 'RUN_REDFISH', defaultValue: BOARD != 'AVC',
+                     description: 'Run test_lists/<TARGET>/REDFISH_CI')
         booleanParam(name: 'RUN_INTEL', defaultValue: true,
-                     description: 'Run test_lists/<TARGET>/intel_features')
+                     description: 'Run test_lists/<TARGET>/INTEL_CI')
         string(name: 'ROBOT_EXTRA_ARGS', defaultValue: '',
                description: 'Extra robot options, e.g. "--dryrun" or "-v VM_IMAGE_URL:https://server/x.iso"')
         string(name: 'BMC_CREDENTIALS_ID', defaultValue: 'bhs-bmc-root',
@@ -48,8 +55,8 @@ pipeline {
     environment {
         REPO = '/home/kwliu/openbmc-test-automation'
         VENV = '/home/kwliu/.venv-obmc'
-        TARGET = "${params.TARGET ?: 'BNC'}"
-        OPENBMC_HOST = "${params.OPENBMC_HOST ?: '10.11.161.136'}"
+        TARGET = "${params.TARGET ?: BOARD}"
+        OPENBMC_HOST = "${params.OPENBMC_HOST ?: BMC_HOSTS[BOARD]}"
         ROBOT_EXTRA_ARGS = "${params.ROBOT_EXTRA_ARGS ?: ''}"
     }
 
@@ -63,35 +70,35 @@ pipeline {
         stage('Check test environment') {
             steps {
                 dir('results') { deleteDir() }
-                sh '''
+                sh """
                     set -eu
-                    test -f "$REPO/data/$TARGET.py"
-                    test -f "$REPO/test_lists/$TARGET/redfish_phase1"
-                    test -f "$REPO/test_lists/$TARGET/intel_features"
-                    test -x "$VENV/bin/robot"
-                    git -C "$REPO" log --oneline -1
-                '''
+                    test -f "\$REPO/data/\$TARGET.py"
+                    ${params.RUN_REDFISH ? 'test -f "$REPO/test_lists/$TARGET/REDFISH_CI"' : ''}
+                    ${params.RUN_INTEL ? 'test -f "$REPO/test_lists/$TARGET/INTEL_CI"' : ''}
+                    test -x "\$VENV/bin/robot"
+                    git -C "\$REPO" log --oneline -1
+                """
             }
         }
 
-        stage('Redfish phase 1') {
+        stage('Redfish CI') {
             when { expression { params.RUN_REDFISH } }
             steps {
                 withCredentials([usernamePassword(credentialsId: params.BMC_CREDENTIALS_ID,
                                                   usernameVariable: 'BMC_USER',
                                                   passwordVariable: 'BMC_PASS')]) {
-                    runRobot('redfish', 'redfish_phase1')
+                    runRobot('redfish', 'REDFISH_CI')
                 }
             }
         }
 
-        stage('Intel platform features') {
+        stage('Intel CI') {
             when { expression { params.RUN_INTEL } }
             steps {
                 withCredentials([usernamePassword(credentialsId: params.BMC_CREDENTIALS_ID,
                                                   usernameVariable: 'BMC_USER',
                                                   passwordVariable: 'BMC_PASS')]) {
-                    runRobot('intel', 'intel_features')
+                    runRobot('intel', 'INTEL_CI')
                 }
             }
         }

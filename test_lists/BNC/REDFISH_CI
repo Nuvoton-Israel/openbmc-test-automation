@@ -1,10 +1,10 @@
-# Redfish phase 1 (read-mostly smoke) for the BHS Beechnut City (BNC) board
+# Redfish CI (read-mostly smoke) for the BHS Beechnut City (BNC) board
 # with an NPCM845 BMC.
 #
 # Usage:
 #   robot -v OPENBMC_HOST:<bmc ip> -v OPENBMC_USERNAME:<user> \
 #         -v OPENBMC_PASSWORD:<password> -d results/<dir> \
-#         -A test_lists/BNC/redfish_phase1
+#         -A test_lists/BNC/REDFISH_CI
 #
 # Excluded tests and why:
 #   Reboot the BMC (not part of a smoke run):
@@ -27,11 +27,11 @@
 #   Create a BMC dump to get a task; BNC has no Dump LogService:
 #     Test_Generated_Task_Instance_Validity_And_Task_State
 #     Verify_Retrieving_Deleted_Tasks_Instance
-# test_sessions_connection.robot is not part of this phase: it runs for hours
+# test_sessions_connection.robot is not part of this list: it runs for hours
 # and reboots the BMC.
 
 --variablefile data/BNC.py
---name BNC_Redfish_Phase1
+--name BNC_Redfish_CI
 --consolewidth 110
 
 --exclude Redfish_BMC_Manager_GracefulRestart_When_Host_Off

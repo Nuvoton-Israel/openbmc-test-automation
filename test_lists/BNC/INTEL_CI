@@ -7,7 +7,7 @@
 # Usage:
 #   robot -v OPENBMC_HOST:<bmc ip> -v OPENBMC_USERNAME:<user> \
 #         -v OPENBMC_PASSWORD:<password> -d results/<dir> \
-#         -A test_lists/BNC/intel_features
+#         -A test_lists/BNC/INTEL_CI
 #
 # The host must be powered on. Set VM_IMAGE_URL to an HTTPS URL of an ISO
 # image to also run the virtual media insert and eject test.
@@ -19,7 +19,7 @@
 #     IPMI_LAN
 
 --variablefile data/BNC.py
---name BNC_Intel_Features
+--name BNC_Intel_CI
 --consolewidth 110
 
 --exclude IPMI_LAN
