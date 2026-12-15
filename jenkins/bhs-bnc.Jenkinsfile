@@ -43,9 +43,14 @@ pipeline {
                description: 'Report recipients; empty = no email')
     }
 
+    // Parameters are not exported to the environment on the first build of
+    // a new job, so set the variables the shell steps use from params.
     environment {
         REPO = '/home/kwliu/openbmc-test-automation'
         VENV = '/home/kwliu/.venv-obmc'
+        TARGET = "${params.TARGET ?: 'BNC'}"
+        OPENBMC_HOST = "${params.OPENBMC_HOST ?: '10.11.161.136'}"
+        ROBOT_EXTRA_ARGS = "${params.ROBOT_EXTRA_ARGS ?: ''}"
     }
 
     options {
@@ -109,11 +114,14 @@ pipeline {
             junit allowEmptyResults: true, testResults: 'results/xunit.xml'
             archiveArtifacts allowEmptyArchive: true, artifacts: 'results/**'
             script {
-                if (fileExists('results/output.xml')) {
-                    robot(outputPath: 'results', outputFileName: 'output.xml',
-                          logFileName: 'log.html', reportFileName: 'report.html',
-                          passThreshold: 100.0, unstableThreshold: 0.0)
+                // Without Robot results there is nothing to report; the
+                // failure is in the Jenkins console.
+                if (!fileExists('results/output.xml')) {
+                    return
                 }
+                robot(outputPath: 'results', outputFileName: 'output.xml',
+                      logFileName: 'log.html', reportFileName: 'report.html',
+                      passThreshold: 100.0, unstableThreshold: 0.0)
                 if (params.EMAIL_TO?.trim()) {
                     emailext(to: params.EMAIL_TO, mimeType: 'text/html',
                              subject: '[Jenkins] ${JOB_NAME} #${BUILD_NUMBER}: ${BUILD_STATUS} (${ROBOT_PASSED}/${ROBOT_TOTAL} passed)',
@@ -125,7 +133,7 @@ pipeline {
 <tr><td>${ROBOT_TOTAL}</td><td style="color:#1a7f37">${ROBOT_PASSED}</td><td style="color:#cf222e">${ROBOT_FAILED}</td><td>${ROBOT_PASSPERCENTAGE}%</td></tr>
 </table>
 <p>Suites: Redfish phase 1 and Intel platform features (PECI, MCTP over I3C/PCIe, SPDM, I3C, Node Manager, Intel IPMI, host features, KVM, SOL, virtual media, services).</p>
-<p>Failed tests:</p>${ROBOT_FAILED_TESTS}
+<p>Failed tests:</p>${ROBOT_FAILEDCASES}
 <p><a href="${ROBOT_REPORTLINK}">Robot report</a> &nbsp; <a href="${BUILD_URL}robot/report/log.html">Robot log</a></p>
 </body></html>''')
                 }
