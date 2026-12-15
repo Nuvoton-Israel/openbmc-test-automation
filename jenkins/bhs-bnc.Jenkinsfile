@@ -125,12 +125,13 @@ pipeline {
                 if (params.EMAIL_TO?.trim()) {
                     // Robot Framework email template from
                     // github.com/mustafa-masetic/robot-framework-email-template
-                    // (MIT). email-ext reads it from the workspace; Jenkins
-                    // script approval is tied to its exact content.
-                    sh 'mkdir -p templates && cp "$REPO/jenkins/templates/robot_framework_template.groovy" templates/'
+                    // (MIT), a copy is in jenkins/templates/. It must be
+                    // installed in $JENKINS_HOME/email-templates: email-ext
+                    // runs workspace templates in the Groovy sandbox, which
+                    // rejects the template (e.g. build.result).
                     emailext(to: params.EMAIL_TO, mimeType: 'text/html',
                              subject: "${currentBuild.currentResult}: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
-                             body: '''${SCRIPT, template="./templates/robot_framework_template.groovy"}''')
+                             body: '''${SCRIPT, template="robot_framework_template.groovy"}''')
                 }
             }
         }
