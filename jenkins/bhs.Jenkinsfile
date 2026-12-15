@@ -37,8 +37,7 @@ pipeline {
                description: 'BMC IP or hostname (BNC = 10.11.161.136, AVC = 10.11.161.131)')
         string(name: 'TARGET', defaultValue: BOARD,
                description: 'Selects data/<TARGET>.py and test_lists/<TARGET>/')
-        // AVC has no REDFISH_CI list yet.
-        booleanParam(name: 'RUN_REDFISH', defaultValue: BOARD != 'AVC',
+        booleanParam(name: 'RUN_REDFISH', defaultValue: true,
                      description: 'Run test_lists/<TARGET>/REDFISH_CI')
         booleanParam(name: 'RUN_INTEL', defaultValue: true,
                      description: 'Run test_lists/<TARGET>/INTEL_CI')

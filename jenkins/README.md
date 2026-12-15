@@ -218,7 +218,7 @@ Jenkins 上的 `crb-lab` 應顯示 Online。注意：Windows 休眠或 WSL 被�
 | 路徑 | 說明 |
 |---|---|
 | `data/BNC.py`、`data/AVC.py` | 各板的 Robot 變數（chassis ID、sensor 列表、PECI/MCTP 裝置等） |
-| `test_lists/BNC/REDFISH_CI` | BNC Redfish 測試清單（read-mostly，不重開 BMC） |
+| `test_lists/BNC/REDFISH_CI`、`test_lists/AVC/REDFISH_CI` | Redfish 測試清單（read-mostly，不重開 BMC） |
 | `test_lists/BNC/INTEL_CI`、`test_lists/AVC/INTEL_CI` | Intel 平台功能測試（PECI、MCTP over I3C/PCIe、SPDM、I3C、Node Manager、Intel IPMI…），host 需開機 |
 | `oem/intel/` | Intel 功能測試 suite |
 | `jenkins/bhs.Jenkinsfile` | BNC 和 AVC 共用的 pipeline |
@@ -263,7 +263,7 @@ cd ~/openbmc-test-automation
 |---|---|
 | `OPENBMC_HOST` | BMC IP |
 | `TARGET` | `BNC` / `AVC`，選擇 `data/` 與 `test_lists/` |
-| `RUN_REDFISH`、`RUN_INTEL` | 要執行的測試清單（AVC 尚無 `REDFISH_CI`，預設關閉） |
+| `RUN_REDFISH`、`RUN_INTEL` | 要執行的測試清單（預設都開啟） |
 | `ROBOT_EXTRA_ARGS` | 額外 robot 選項，例如 `--test *Login*And*Logout`、`--dryrun`、`-v VM_IMAGE_URL:https://…/x.iso` |
 | `BMC_CREDENTIALS_ID` | 預設 `bhs-bmc-root` |
 | `EMAIL_TO` | 收件人，空白表示不寄信 |
