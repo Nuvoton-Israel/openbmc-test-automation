@@ -45,7 +45,7 @@ pipeline {
                description: 'Extra robot options, e.g. "--dryrun" or "-v VM_IMAGE_URL:https://server/x.iso"')
         string(name: 'BMC_CREDENTIALS_ID', defaultValue: 'bhs-bmc-root',
                description: 'Jenkins "Username with password" credential for the BMC')
-        string(name: 'EMAIL_TO', defaultValue: 'CHLI30@nuvoton.com, CYHUANG2@nuvoton.com, HWCHANG2@nuvoton.com, JJLIU0@nuvoton.com, KFLIN@nuvoton.com, KFTING@nuvoton.com, KWLIU@nuvoton.com, PCWEI@nuvoton.com, XRLI@nuvoton.com, YSCHU@nuvoton.com, YXWang@nuvoton.com, CHMA0@nuvoton.com, KCFENG0@nuvoton.com, mylin1@nuvoton.com, TYANG1@nuvoton.com, TYLI0@nuvoton.com, YHYANG2@nuvoton.com, YKWANG@nuvoton.com',
+        string(name: 'EMAIL_TO', defaultValue: 'CHLI30@nuvoton.com, CYHUANG2@nuvoton.com, HWCHANG2@nuvoton.com, JJLIU0@nuvoton.com, KFLIN@nuvoton.com, KFTING@nuvoton.com, KWLIU@nuvoton.com, PCWEI@nuvoton.com, XRLI@nuvoton.com, YSCHU@nuvoton.com, YXWang@nuvoton.com, KCFENG0@nuvoton.com, mylin1@nuvoton.com, TYANG1@nuvoton.com, TYLI0@nuvoton.com, YHYANG2@nuvoton.com, YKWANG@nuvoton.com',
                description: 'Report recipients; empty = no email')
     }
 
