@@ -51,9 +51,11 @@ pipeline {
 
     // Parameters are not exported to the environment on the first build of
     // a new job, so set the variables the shell steps use from params.
+    // REPO and VENV can be set per agent with the node environment variables
+    // OBMC_REPO and OBMC_VENV.
     environment {
-        REPO = '/home/kwliu/openbmc-test-automation'
-        VENV = '/home/kwliu/.venv-obmc'
+        REPO = "${env.OBMC_REPO ?: '/home/kwliu/openbmc-test-automation'}"
+        VENV = "${env.OBMC_VENV ?: '/home/kwliu/.venv-obmc'}"
         TARGET = "${params.TARGET ?: BOARD}"
         OPENBMC_HOST = "${params.OPENBMC_HOST ?: BMC_HOSTS[BOARD]}"
         ROBOT_EXTRA_ARGS = "${params.ROBOT_EXTRA_ARGS ?: ''}"
